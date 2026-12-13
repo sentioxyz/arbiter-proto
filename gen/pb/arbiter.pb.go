@@ -280,7 +280,9 @@ type StatementID struct {
 	// Lowercase 0x-prefixed Ethereum address of the signing account.
 	ClientAccount string `protobuf:"bytes,1,opt,name=client_account,json=clientAccount,proto3" json:"client_account,omitempty"`
 	ClientSeq     uint64 `protobuf:"varint,2,opt,name=client_seq,json=clientSeq,proto3" json:"client_seq,omitempty"`
-	ClientNonce   string `protobuf:"bytes,3,opt,name=client_nonce,json=clientNonce,proto3" json:"client_nonce,omitempty"`
+	// 1..128 visible ASCII bytes (0x21..0x7e), excluding ':' so that the
+	// signed flat form uniquely identifies the structured lane and sequence.
+	ClientNonce string `protobuf:"bytes,3,opt,name=client_nonce,json=clientNonce,proto3" json:"client_nonce,omitempty"`
 	// Client lane (housegate spec 2026-10-09 D9): exactly 16 lowercase hex
 	// characters, or empty for the legacy default lane. Admitted only once the
 	// consensus parameter client_lanes is set; before that a laned statement is
@@ -1484,8 +1486,12 @@ type PromotionCommand struct {
 	// only on a promotion of a quarantined track that is issued and not yet
 	// acknowledged, and only towards an SNode whose SNodeHello carried settle.
 	// Such an SNode answers it from its journal and never applies it.
-	Settle        bool   `protobuf:"varint,3,opt,name=settle,proto3" json:"settle,omitempty"`
-	AuthorityJws  string `protobuf:"bytes,15,opt,name=authority_jws,json=authorityJws,proto3" json:"authority_jws,omitempty"`
+	Settle bool `protobuf:"varint,3,opt,name=settle,proto3" json:"settle,omitempty"`
+	// Required exactly when settle is true. The operational authority_jws
+	// then uses purpose "arbiter-settle-promotion-v1" instead of the ordinary
+	// promotion purpose, so stripping the proof cannot turn it into an apply.
+	SettleProof   *SettleTrackProof `protobuf:"bytes,4,opt,name=settle_proof,json=settleProof,proto3" json:"settle_proof,omitempty"`
+	AuthorityJws  string            `protobuf:"bytes,15,opt,name=authority_jws,json=authorityJws,proto3" json:"authority_jws,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1552,6 +1558,13 @@ func (x *PromotionCommand) GetSettle() bool {
 	return false
 }
 
+func (x *PromotionCommand) GetSettleProof() *SettleTrackProof {
+	if x != nil {
+		return x.SettleProof
+	}
+	return nil
+}
+
 func (x *PromotionCommand) GetAuthorityJws() string {
 	if x != nil {
 		return x.AuthorityJws
@@ -1575,6 +1588,76 @@ func (*PromotionCommand_Promote) isPromotionCommand_Cmd() {}
 
 func (*PromotionCommand_Cleanup) isPromotionCommand_Cmd() {}
 
+// Signed fields of SettleTrackRequest and its governance JWS. Carry the
+// entire ordered sequence list even after some promotions are acknowledged.
+type SettleTrackProof struct {
+	state              protoimpl.MessageState `protogen:"open.v1"`
+	IndexerId          uint64                 `protobuf:"varint,1,opt,name=indexer_id,json=indexerId,proto3" json:"indexer_id,omitempty"`
+	ExpectedGeneration uint64                 `protobuf:"varint,2,opt,name=expected_generation,json=expectedGeneration,proto3" json:"expected_generation,omitempty"`
+	PromotionSeqs      []uint64               `protobuf:"varint,3,rep,packed,name=promotion_seqs,json=promotionSeqs,proto3" json:"promotion_seqs,omitempty"`
+	AuthorityJws       string                 `protobuf:"bytes,4,opt,name=authority_jws,json=authorityJws,proto3" json:"authority_jws,omitempty"`
+	unknownFields      protoimpl.UnknownFields
+	sizeCache          protoimpl.SizeCache
+}
+
+func (x *SettleTrackProof) Reset() {
+	*x = SettleTrackProof{}
+	mi := &file_arbiter_proto_msgTypes[15]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SettleTrackProof) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SettleTrackProof) ProtoMessage() {}
+
+func (x *SettleTrackProof) ProtoReflect() protoreflect.Message {
+	mi := &file_arbiter_proto_msgTypes[15]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SettleTrackProof.ProtoReflect.Descriptor instead.
+func (*SettleTrackProof) Descriptor() ([]byte, []int) {
+	return file_arbiter_proto_rawDescGZIP(), []int{15}
+}
+
+func (x *SettleTrackProof) GetIndexerId() uint64 {
+	if x != nil {
+		return x.IndexerId
+	}
+	return 0
+}
+
+func (x *SettleTrackProof) GetExpectedGeneration() uint64 {
+	if x != nil {
+		return x.ExpectedGeneration
+	}
+	return 0
+}
+
+func (x *SettleTrackProof) GetPromotionSeqs() []uint64 {
+	if x != nil {
+		return x.PromotionSeqs
+	}
+	return nil
+}
+
+func (x *SettleTrackProof) GetAuthorityJws() string {
+	if x != nil {
+		return x.AuthorityJws
+	}
+	return ""
+}
+
 type SNodeHello struct {
 	state  protoimpl.MessageState `protogen:"open.v1"`
 	NodeId string                 `protobuf:"bytes,1,opt,name=node_id,json=nodeId,proto3" json:"node_id,omitempty"`
@@ -1586,7 +1669,7 @@ type SNodeHello struct {
 
 func (x *SNodeHello) Reset() {
 	*x = SNodeHello{}
-	mi := &file_arbiter_proto_msgTypes[15]
+	mi := &file_arbiter_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1598,7 +1681,7 @@ func (x *SNodeHello) String() string {
 func (*SNodeHello) ProtoMessage() {}
 
 func (x *SNodeHello) ProtoReflect() protoreflect.Message {
-	mi := &file_arbiter_proto_msgTypes[15]
+	mi := &file_arbiter_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1611,7 +1694,7 @@ func (x *SNodeHello) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SNodeHello.ProtoReflect.Descriptor instead.
 func (*SNodeHello) Descriptor() ([]byte, []int) {
-	return file_arbiter_proto_rawDescGZIP(), []int{15}
+	return file_arbiter_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *SNodeHello) GetNodeId() string {
@@ -1642,7 +1725,7 @@ type SafePartMapping struct {
 
 func (x *SafePartMapping) Reset() {
 	*x = SafePartMapping{}
-	mi := &file_arbiter_proto_msgTypes[16]
+	mi := &file_arbiter_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1654,7 +1737,7 @@ func (x *SafePartMapping) String() string {
 func (*SafePartMapping) ProtoMessage() {}
 
 func (x *SafePartMapping) ProtoReflect() protoreflect.Message {
-	mi := &file_arbiter_proto_msgTypes[16]
+	mi := &file_arbiter_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1667,7 +1750,7 @@ func (x *SafePartMapping) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SafePartMapping.ProtoReflect.Descriptor instead.
 func (*SafePartMapping) Descriptor() ([]byte, []int) {
-	return file_arbiter_proto_rawDescGZIP(), []int{16}
+	return file_arbiter_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *SafePartMapping) GetPartRowLthash() string {
@@ -1729,7 +1812,7 @@ type PromotionAck struct {
 
 func (x *PromotionAck) Reset() {
 	*x = PromotionAck{}
-	mi := &file_arbiter_proto_msgTypes[17]
+	mi := &file_arbiter_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1741,7 +1824,7 @@ func (x *PromotionAck) String() string {
 func (*PromotionAck) ProtoMessage() {}
 
 func (x *PromotionAck) ProtoReflect() protoreflect.Message {
-	mi := &file_arbiter_proto_msgTypes[17]
+	mi := &file_arbiter_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1754,7 +1837,7 @@ func (x *PromotionAck) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PromotionAck.ProtoReflect.Descriptor instead.
 func (*PromotionAck) Descriptor() ([]byte, []int) {
-	return file_arbiter_proto_rawDescGZIP(), []int{17}
+	return file_arbiter_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *PromotionAck) GetNodeId() string {
@@ -1851,7 +1934,7 @@ type CleanupAck struct {
 
 func (x *CleanupAck) Reset() {
 	*x = CleanupAck{}
-	mi := &file_arbiter_proto_msgTypes[18]
+	mi := &file_arbiter_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1863,7 +1946,7 @@ func (x *CleanupAck) String() string {
 func (*CleanupAck) ProtoMessage() {}
 
 func (x *CleanupAck) ProtoReflect() protoreflect.Message {
-	mi := &file_arbiter_proto_msgTypes[18]
+	mi := &file_arbiter_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1876,7 +1959,7 @@ func (x *CleanupAck) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CleanupAck.ProtoReflect.Descriptor instead.
 func (*CleanupAck) Descriptor() ([]byte, []int) {
-	return file_arbiter_proto_rawDescGZIP(), []int{18}
+	return file_arbiter_proto_rawDescGZIP(), []int{19}
 }
 
 func (x *CleanupAck) GetNodeId() string {
@@ -1938,7 +2021,7 @@ type AnchorRef struct {
 
 func (x *AnchorRef) Reset() {
 	*x = AnchorRef{}
-	mi := &file_arbiter_proto_msgTypes[19]
+	mi := &file_arbiter_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1950,7 +2033,7 @@ func (x *AnchorRef) String() string {
 func (*AnchorRef) ProtoMessage() {}
 
 func (x *AnchorRef) ProtoReflect() protoreflect.Message {
-	mi := &file_arbiter_proto_msgTypes[19]
+	mi := &file_arbiter_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1963,7 +2046,7 @@ func (x *AnchorRef) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AnchorRef.ProtoReflect.Descriptor instead.
 func (*AnchorRef) Descriptor() ([]byte, []int) {
-	return file_arbiter_proto_rawDescGZIP(), []int{19}
+	return file_arbiter_proto_rawDescGZIP(), []int{20}
 }
 
 func (x *AnchorRef) GetL3BlockHash() string {
@@ -2009,7 +2092,7 @@ type GetSafeWatermarkRequest struct {
 
 func (x *GetSafeWatermarkRequest) Reset() {
 	*x = GetSafeWatermarkRequest{}
-	mi := &file_arbiter_proto_msgTypes[20]
+	mi := &file_arbiter_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2021,7 +2104,7 @@ func (x *GetSafeWatermarkRequest) String() string {
 func (*GetSafeWatermarkRequest) ProtoMessage() {}
 
 func (x *GetSafeWatermarkRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_arbiter_proto_msgTypes[20]
+	mi := &file_arbiter_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2034,7 +2117,7 @@ func (x *GetSafeWatermarkRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetSafeWatermarkRequest.ProtoReflect.Descriptor instead.
 func (*GetSafeWatermarkRequest) Descriptor() ([]byte, []int) {
-	return file_arbiter_proto_rawDescGZIP(), []int{20}
+	return file_arbiter_proto_rawDescGZIP(), []int{21}
 }
 
 type SafeWatermark struct {
@@ -2048,7 +2131,7 @@ type SafeWatermark struct {
 
 func (x *SafeWatermark) Reset() {
 	*x = SafeWatermark{}
-	mi := &file_arbiter_proto_msgTypes[21]
+	mi := &file_arbiter_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2060,7 +2143,7 @@ func (x *SafeWatermark) String() string {
 func (*SafeWatermark) ProtoMessage() {}
 
 func (x *SafeWatermark) ProtoReflect() protoreflect.Message {
-	mi := &file_arbiter_proto_msgTypes[21]
+	mi := &file_arbiter_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2073,7 +2156,7 @@ func (x *SafeWatermark) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SafeWatermark.ProtoReflect.Descriptor instead.
 func (*SafeWatermark) Descriptor() ([]byte, []int) {
-	return file_arbiter_proto_rawDescGZIP(), []int{21}
+	return file_arbiter_proto_rawDescGZIP(), []int{22}
 }
 
 func (x *SafeWatermark) GetSnapshotId() string {
@@ -2106,7 +2189,7 @@ type SnapshotRef struct {
 
 func (x *SnapshotRef) Reset() {
 	*x = SnapshotRef{}
-	mi := &file_arbiter_proto_msgTypes[22]
+	mi := &file_arbiter_proto_msgTypes[23]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2118,7 +2201,7 @@ func (x *SnapshotRef) String() string {
 func (*SnapshotRef) ProtoMessage() {}
 
 func (x *SnapshotRef) ProtoReflect() protoreflect.Message {
-	mi := &file_arbiter_proto_msgTypes[22]
+	mi := &file_arbiter_proto_msgTypes[23]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2131,7 +2214,7 @@ func (x *SnapshotRef) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SnapshotRef.ProtoReflect.Descriptor instead.
 func (*SnapshotRef) Descriptor() ([]byte, []int) {
-	return file_arbiter_proto_rawDescGZIP(), []int{22}
+	return file_arbiter_proto_rawDescGZIP(), []int{23}
 }
 
 func (x *SnapshotRef) GetSnapshotId() string {
@@ -2152,7 +2235,7 @@ type BlockRef struct {
 
 func (x *BlockRef) Reset() {
 	*x = BlockRef{}
-	mi := &file_arbiter_proto_msgTypes[23]
+	mi := &file_arbiter_proto_msgTypes[24]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2164,7 +2247,7 @@ func (x *BlockRef) String() string {
 func (*BlockRef) ProtoMessage() {}
 
 func (x *BlockRef) ProtoReflect() protoreflect.Message {
-	mi := &file_arbiter_proto_msgTypes[23]
+	mi := &file_arbiter_proto_msgTypes[24]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2177,7 +2260,7 @@ func (x *BlockRef) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use BlockRef.ProtoReflect.Descriptor instead.
 func (*BlockRef) Descriptor() ([]byte, []int) {
-	return file_arbiter_proto_rawDescGZIP(), []int{23}
+	return file_arbiter_proto_rawDescGZIP(), []int{24}
 }
 
 func (x *BlockRef) GetSafeBlockSeq() uint64 {
@@ -2223,7 +2306,7 @@ type L3BlockHeader struct {
 
 func (x *L3BlockHeader) Reset() {
 	*x = L3BlockHeader{}
-	mi := &file_arbiter_proto_msgTypes[24]
+	mi := &file_arbiter_proto_msgTypes[25]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2235,7 +2318,7 @@ func (x *L3BlockHeader) String() string {
 func (*L3BlockHeader) ProtoMessage() {}
 
 func (x *L3BlockHeader) ProtoReflect() protoreflect.Message {
-	mi := &file_arbiter_proto_msgTypes[24]
+	mi := &file_arbiter_proto_msgTypes[25]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2248,7 +2331,7 @@ func (x *L3BlockHeader) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use L3BlockHeader.ProtoReflect.Descriptor instead.
 func (*L3BlockHeader) Descriptor() ([]byte, []int) {
-	return file_arbiter_proto_rawDescGZIP(), []int{24}
+	return file_arbiter_proto_rawDescGZIP(), []int{25}
 }
 
 func (x *L3BlockHeader) GetL3BlockSeq() uint64 {
@@ -2361,7 +2444,7 @@ type TableSetAdd struct {
 
 func (x *TableSetAdd) Reset() {
 	*x = TableSetAdd{}
-	mi := &file_arbiter_proto_msgTypes[25]
+	mi := &file_arbiter_proto_msgTypes[26]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2373,7 +2456,7 @@ func (x *TableSetAdd) String() string {
 func (*TableSetAdd) ProtoMessage() {}
 
 func (x *TableSetAdd) ProtoReflect() protoreflect.Message {
-	mi := &file_arbiter_proto_msgTypes[25]
+	mi := &file_arbiter_proto_msgTypes[26]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2386,7 +2469,7 @@ func (x *TableSetAdd) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TableSetAdd.ProtoReflect.Descriptor instead.
 func (*TableSetAdd) Descriptor() ([]byte, []int) {
-	return file_arbiter_proto_rawDescGZIP(), []int{25}
+	return file_arbiter_proto_rawDescGZIP(), []int{26}
 }
 
 func (x *TableSetAdd) GetTableId() string {
@@ -2418,7 +2501,7 @@ type TableSetTransition struct {
 
 func (x *TableSetTransition) Reset() {
 	*x = TableSetTransition{}
-	mi := &file_arbiter_proto_msgTypes[26]
+	mi := &file_arbiter_proto_msgTypes[27]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2430,7 +2513,7 @@ func (x *TableSetTransition) String() string {
 func (*TableSetTransition) ProtoMessage() {}
 
 func (x *TableSetTransition) ProtoReflect() protoreflect.Message {
-	mi := &file_arbiter_proto_msgTypes[26]
+	mi := &file_arbiter_proto_msgTypes[27]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2443,7 +2526,7 @@ func (x *TableSetTransition) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TableSetTransition.ProtoReflect.Descriptor instead.
 func (*TableSetTransition) Descriptor() ([]byte, []int) {
-	return file_arbiter_proto_rawDescGZIP(), []int{26}
+	return file_arbiter_proto_rawDescGZIP(), []int{27}
 }
 
 func (x *TableSetTransition) GetAdds() []*TableSetAdd {
@@ -2484,7 +2567,7 @@ type L3BlockTrack struct {
 
 func (x *L3BlockTrack) Reset() {
 	*x = L3BlockTrack{}
-	mi := &file_arbiter_proto_msgTypes[27]
+	mi := &file_arbiter_proto_msgTypes[28]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2496,7 +2579,7 @@ func (x *L3BlockTrack) String() string {
 func (*L3BlockTrack) ProtoMessage() {}
 
 func (x *L3BlockTrack) ProtoReflect() protoreflect.Message {
-	mi := &file_arbiter_proto_msgTypes[27]
+	mi := &file_arbiter_proto_msgTypes[28]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2509,7 +2592,7 @@ func (x *L3BlockTrack) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use L3BlockTrack.ProtoReflect.Descriptor instead.
 func (*L3BlockTrack) Descriptor() ([]byte, []int) {
-	return file_arbiter_proto_rawDescGZIP(), []int{27}
+	return file_arbiter_proto_rawDescGZIP(), []int{28}
 }
 
 func (x *L3BlockTrack) GetIndexerId() uint64 {
@@ -2535,7 +2618,7 @@ type L3BlockRef struct {
 
 func (x *L3BlockRef) Reset() {
 	*x = L3BlockRef{}
-	mi := &file_arbiter_proto_msgTypes[28]
+	mi := &file_arbiter_proto_msgTypes[29]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2547,7 +2630,7 @@ func (x *L3BlockRef) String() string {
 func (*L3BlockRef) ProtoMessage() {}
 
 func (x *L3BlockRef) ProtoReflect() protoreflect.Message {
-	mi := &file_arbiter_proto_msgTypes[28]
+	mi := &file_arbiter_proto_msgTypes[29]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2560,7 +2643,7 @@ func (x *L3BlockRef) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use L3BlockRef.ProtoReflect.Descriptor instead.
 func (*L3BlockRef) Descriptor() ([]byte, []int) {
-	return file_arbiter_proto_rawDescGZIP(), []int{28}
+	return file_arbiter_proto_rawDescGZIP(), []int{29}
 }
 
 func (x *L3BlockRef) GetL3BlockSeq() uint64 {
@@ -2588,7 +2671,7 @@ type L3Block struct {
 
 func (x *L3Block) Reset() {
 	*x = L3Block{}
-	mi := &file_arbiter_proto_msgTypes[29]
+	mi := &file_arbiter_proto_msgTypes[30]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2600,7 +2683,7 @@ func (x *L3Block) String() string {
 func (*L3Block) ProtoMessage() {}
 
 func (x *L3Block) ProtoReflect() protoreflect.Message {
-	mi := &file_arbiter_proto_msgTypes[29]
+	mi := &file_arbiter_proto_msgTypes[30]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2613,7 +2696,7 @@ func (x *L3Block) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use L3Block.ProtoReflect.Descriptor instead.
 func (*L3Block) Descriptor() ([]byte, []int) {
-	return file_arbiter_proto_rawDescGZIP(), []int{29}
+	return file_arbiter_proto_rawDescGZIP(), []int{30}
 }
 
 func (x *L3Block) GetHeader() *L3BlockHeader {
@@ -2699,7 +2782,7 @@ type NodeRegistration struct {
 
 func (x *NodeRegistration) Reset() {
 	*x = NodeRegistration{}
-	mi := &file_arbiter_proto_msgTypes[30]
+	mi := &file_arbiter_proto_msgTypes[31]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2711,7 +2794,7 @@ func (x *NodeRegistration) String() string {
 func (*NodeRegistration) ProtoMessage() {}
 
 func (x *NodeRegistration) ProtoReflect() protoreflect.Message {
-	mi := &file_arbiter_proto_msgTypes[30]
+	mi := &file_arbiter_proto_msgTypes[31]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2724,7 +2807,7 @@ func (x *NodeRegistration) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use NodeRegistration.ProtoReflect.Descriptor instead.
 func (*NodeRegistration) Descriptor() ([]byte, []int) {
-	return file_arbiter_proto_rawDescGZIP(), []int{30}
+	return file_arbiter_proto_rawDescGZIP(), []int{31}
 }
 
 func (x *NodeRegistration) GetNodeId() string {
@@ -2808,7 +2891,7 @@ type NodeRef struct {
 
 func (x *NodeRef) Reset() {
 	*x = NodeRef{}
-	mi := &file_arbiter_proto_msgTypes[31]
+	mi := &file_arbiter_proto_msgTypes[32]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2820,7 +2903,7 @@ func (x *NodeRef) String() string {
 func (*NodeRef) ProtoMessage() {}
 
 func (x *NodeRef) ProtoReflect() protoreflect.Message {
-	mi := &file_arbiter_proto_msgTypes[31]
+	mi := &file_arbiter_proto_msgTypes[32]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2833,7 +2916,7 @@ func (x *NodeRef) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use NodeRef.ProtoReflect.Descriptor instead.
 func (*NodeRef) Descriptor() ([]byte, []int) {
-	return file_arbiter_proto_rawDescGZIP(), []int{31}
+	return file_arbiter_proto_rawDescGZIP(), []int{32}
 }
 
 func (x *NodeRef) GetNodeId() string {
@@ -2893,7 +2976,7 @@ type NodeLeaseRenewal struct {
 
 func (x *NodeLeaseRenewal) Reset() {
 	*x = NodeLeaseRenewal{}
-	mi := &file_arbiter_proto_msgTypes[32]
+	mi := &file_arbiter_proto_msgTypes[33]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2905,7 +2988,7 @@ func (x *NodeLeaseRenewal) String() string {
 func (*NodeLeaseRenewal) ProtoMessage() {}
 
 func (x *NodeLeaseRenewal) ProtoReflect() protoreflect.Message {
-	mi := &file_arbiter_proto_msgTypes[32]
+	mi := &file_arbiter_proto_msgTypes[33]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2918,7 +3001,7 @@ func (x *NodeLeaseRenewal) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use NodeLeaseRenewal.ProtoReflect.Descriptor instead.
 func (*NodeLeaseRenewal) Descriptor() ([]byte, []int) {
-	return file_arbiter_proto_rawDescGZIP(), []int{32}
+	return file_arbiter_proto_rawDescGZIP(), []int{33}
 }
 
 func (x *NodeLeaseRenewal) GetNodeId() string {
@@ -2965,7 +3048,7 @@ type Ack struct {
 
 func (x *Ack) Reset() {
 	*x = Ack{}
-	mi := &file_arbiter_proto_msgTypes[33]
+	mi := &file_arbiter_proto_msgTypes[34]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2977,7 +3060,7 @@ func (x *Ack) String() string {
 func (*Ack) ProtoMessage() {}
 
 func (x *Ack) ProtoReflect() protoreflect.Message {
-	mi := &file_arbiter_proto_msgTypes[33]
+	mi := &file_arbiter_proto_msgTypes[34]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2990,7 +3073,7 @@ func (x *Ack) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Ack.ProtoReflect.Descriptor instead.
 func (*Ack) Descriptor() ([]byte, []int) {
-	return file_arbiter_proto_rawDescGZIP(), []int{33}
+	return file_arbiter_proto_rawDescGZIP(), []int{34}
 }
 
 // NotLeader is attached as a gRPC error detail (FAILED_PRECONDITION) by
@@ -3005,7 +3088,7 @@ type NotLeader struct {
 
 func (x *NotLeader) Reset() {
 	*x = NotLeader{}
-	mi := &file_arbiter_proto_msgTypes[34]
+	mi := &file_arbiter_proto_msgTypes[35]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3017,7 +3100,7 @@ func (x *NotLeader) String() string {
 func (*NotLeader) ProtoMessage() {}
 
 func (x *NotLeader) ProtoReflect() protoreflect.Message {
-	mi := &file_arbiter_proto_msgTypes[34]
+	mi := &file_arbiter_proto_msgTypes[35]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3030,7 +3113,7 @@ func (x *NotLeader) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use NotLeader.ProtoReflect.Descriptor instead.
 func (*NotLeader) Descriptor() ([]byte, []int) {
-	return file_arbiter_proto_rawDescGZIP(), []int{34}
+	return file_arbiter_proto_rawDescGZIP(), []int{35}
 }
 
 func (x *NotLeader) GetLeaderAddr() string {
@@ -3052,7 +3135,7 @@ type GetStatementStatusRequest struct {
 
 func (x *GetStatementStatusRequest) Reset() {
 	*x = GetStatementStatusRequest{}
-	mi := &file_arbiter_proto_msgTypes[35]
+	mi := &file_arbiter_proto_msgTypes[36]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3064,7 +3147,7 @@ func (x *GetStatementStatusRequest) String() string {
 func (*GetStatementStatusRequest) ProtoMessage() {}
 
 func (x *GetStatementStatusRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_arbiter_proto_msgTypes[35]
+	mi := &file_arbiter_proto_msgTypes[36]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3077,7 +3160,7 @@ func (x *GetStatementStatusRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetStatementStatusRequest.ProtoReflect.Descriptor instead.
 func (*GetStatementStatusRequest) Descriptor() ([]byte, []int) {
-	return file_arbiter_proto_rawDescGZIP(), []int{35}
+	return file_arbiter_proto_rawDescGZIP(), []int{36}
 }
 
 func (x *GetStatementStatusRequest) GetStatementId() string {
@@ -3113,7 +3196,7 @@ type StatementStatus struct {
 
 func (x *StatementStatus) Reset() {
 	*x = StatementStatus{}
-	mi := &file_arbiter_proto_msgTypes[36]
+	mi := &file_arbiter_proto_msgTypes[37]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3125,7 +3208,7 @@ func (x *StatementStatus) String() string {
 func (*StatementStatus) ProtoMessage() {}
 
 func (x *StatementStatus) ProtoReflect() protoreflect.Message {
-	mi := &file_arbiter_proto_msgTypes[36]
+	mi := &file_arbiter_proto_msgTypes[37]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3138,7 +3221,7 @@ func (x *StatementStatus) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StatementStatus.ProtoReflect.Descriptor instead.
 func (*StatementStatus) Descriptor() ([]byte, []int) {
-	return file_arbiter_proto_rawDescGZIP(), []int{36}
+	return file_arbiter_proto_rawDescGZIP(), []int{37}
 }
 
 func (x *StatementStatus) GetFound() bool {
@@ -3216,7 +3299,7 @@ type AnchorFinalityAttestation struct {
 
 func (x *AnchorFinalityAttestation) Reset() {
 	*x = AnchorFinalityAttestation{}
-	mi := &file_arbiter_proto_msgTypes[37]
+	mi := &file_arbiter_proto_msgTypes[38]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3228,7 +3311,7 @@ func (x *AnchorFinalityAttestation) String() string {
 func (*AnchorFinalityAttestation) ProtoMessage() {}
 
 func (x *AnchorFinalityAttestation) ProtoReflect() protoreflect.Message {
-	mi := &file_arbiter_proto_msgTypes[37]
+	mi := &file_arbiter_proto_msgTypes[38]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3241,7 +3324,7 @@ func (x *AnchorFinalityAttestation) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AnchorFinalityAttestation.ProtoReflect.Descriptor instead.
 func (*AnchorFinalityAttestation) Descriptor() ([]byte, []int) {
-	return file_arbiter_proto_rawDescGZIP(), []int{37}
+	return file_arbiter_proto_rawDescGZIP(), []int{38}
 }
 
 func (x *AnchorFinalityAttestation) GetVoterId() string {
@@ -3312,7 +3395,7 @@ type GetClientSeqStateRequest struct {
 
 func (x *GetClientSeqStateRequest) Reset() {
 	*x = GetClientSeqStateRequest{}
-	mi := &file_arbiter_proto_msgTypes[38]
+	mi := &file_arbiter_proto_msgTypes[39]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3324,7 +3407,7 @@ func (x *GetClientSeqStateRequest) String() string {
 func (*GetClientSeqStateRequest) ProtoMessage() {}
 
 func (x *GetClientSeqStateRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_arbiter_proto_msgTypes[38]
+	mi := &file_arbiter_proto_msgTypes[39]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3337,7 +3420,7 @@ func (x *GetClientSeqStateRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetClientSeqStateRequest.ProtoReflect.Descriptor instead.
 func (*GetClientSeqStateRequest) Descriptor() ([]byte, []int) {
-	return file_arbiter_proto_rawDescGZIP(), []int{38}
+	return file_arbiter_proto_rawDescGZIP(), []int{39}
 }
 
 func (x *GetClientSeqStateRequest) GetClientAccount() string {
@@ -3365,7 +3448,7 @@ type ClientSeqRange struct {
 
 func (x *ClientSeqRange) Reset() {
 	*x = ClientSeqRange{}
-	mi := &file_arbiter_proto_msgTypes[39]
+	mi := &file_arbiter_proto_msgTypes[40]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3377,7 +3460,7 @@ func (x *ClientSeqRange) String() string {
 func (*ClientSeqRange) ProtoMessage() {}
 
 func (x *ClientSeqRange) ProtoReflect() protoreflect.Message {
-	mi := &file_arbiter_proto_msgTypes[39]
+	mi := &file_arbiter_proto_msgTypes[40]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3390,7 +3473,7 @@ func (x *ClientSeqRange) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ClientSeqRange.ProtoReflect.Descriptor instead.
 func (*ClientSeqRange) Descriptor() ([]byte, []int) {
-	return file_arbiter_proto_rawDescGZIP(), []int{39}
+	return file_arbiter_proto_rawDescGZIP(), []int{40}
 }
 
 func (x *ClientSeqRange) GetStart() uint64 {
@@ -3421,7 +3504,7 @@ type ClientSeqState struct {
 
 func (x *ClientSeqState) Reset() {
 	*x = ClientSeqState{}
-	mi := &file_arbiter_proto_msgTypes[40]
+	mi := &file_arbiter_proto_msgTypes[41]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3433,7 +3516,7 @@ func (x *ClientSeqState) String() string {
 func (*ClientSeqState) ProtoMessage() {}
 
 func (x *ClientSeqState) ProtoReflect() protoreflect.Message {
-	mi := &file_arbiter_proto_msgTypes[40]
+	mi := &file_arbiter_proto_msgTypes[41]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3446,7 +3529,7 @@ func (x *ClientSeqState) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ClientSeqState.ProtoReflect.Descriptor instead.
 func (*ClientSeqState) Descriptor() ([]byte, []int) {
-	return file_arbiter_proto_rawDescGZIP(), []int{40}
+	return file_arbiter_proto_rawDescGZIP(), []int{41}
 }
 
 func (x *ClientSeqState) GetFound() bool {
@@ -3492,7 +3575,7 @@ type GetPartitionStatesRequest struct {
 
 func (x *GetPartitionStatesRequest) Reset() {
 	*x = GetPartitionStatesRequest{}
-	mi := &file_arbiter_proto_msgTypes[41]
+	mi := &file_arbiter_proto_msgTypes[42]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3504,7 +3587,7 @@ func (x *GetPartitionStatesRequest) String() string {
 func (*GetPartitionStatesRequest) ProtoMessage() {}
 
 func (x *GetPartitionStatesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_arbiter_proto_msgTypes[41]
+	mi := &file_arbiter_proto_msgTypes[42]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3517,7 +3600,7 @@ func (x *GetPartitionStatesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetPartitionStatesRequest.ProtoReflect.Descriptor instead.
 func (*GetPartitionStatesRequest) Descriptor() ([]byte, []int) {
-	return file_arbiter_proto_rawDescGZIP(), []int{41}
+	return file_arbiter_proto_rawDescGZIP(), []int{42}
 }
 
 func (x *GetPartitionStatesRequest) GetTableId() string {
@@ -3571,7 +3654,7 @@ type PartitionStateEntry struct {
 
 func (x *PartitionStateEntry) Reset() {
 	*x = PartitionStateEntry{}
-	mi := &file_arbiter_proto_msgTypes[42]
+	mi := &file_arbiter_proto_msgTypes[43]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3583,7 +3666,7 @@ func (x *PartitionStateEntry) String() string {
 func (*PartitionStateEntry) ProtoMessage() {}
 
 func (x *PartitionStateEntry) ProtoReflect() protoreflect.Message {
-	mi := &file_arbiter_proto_msgTypes[42]
+	mi := &file_arbiter_proto_msgTypes[43]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3596,7 +3679,7 @@ func (x *PartitionStateEntry) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PartitionStateEntry.ProtoReflect.Descriptor instead.
 func (*PartitionStateEntry) Descriptor() ([]byte, []int) {
-	return file_arbiter_proto_rawDescGZIP(), []int{42}
+	return file_arbiter_proto_rawDescGZIP(), []int{43}
 }
 
 func (x *PartitionStateEntry) GetTableId() string {
@@ -3685,7 +3768,7 @@ type PartitionStates struct {
 
 func (x *PartitionStates) Reset() {
 	*x = PartitionStates{}
-	mi := &file_arbiter_proto_msgTypes[43]
+	mi := &file_arbiter_proto_msgTypes[44]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3697,7 +3780,7 @@ func (x *PartitionStates) String() string {
 func (*PartitionStates) ProtoMessage() {}
 
 func (x *PartitionStates) ProtoReflect() protoreflect.Message {
-	mi := &file_arbiter_proto_msgTypes[43]
+	mi := &file_arbiter_proto_msgTypes[44]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3710,7 +3793,7 @@ func (x *PartitionStates) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PartitionStates.ProtoReflect.Descriptor instead.
 func (*PartitionStates) Descriptor() ([]byte, []int) {
-	return file_arbiter_proto_rawDescGZIP(), []int{43}
+	return file_arbiter_proto_rawDescGZIP(), []int{44}
 }
 
 func (x *PartitionStates) GetPromotionSeq() uint64 {
@@ -3753,7 +3836,7 @@ type GetPromotionOutcomesRequest struct {
 
 func (x *GetPromotionOutcomesRequest) Reset() {
 	*x = GetPromotionOutcomesRequest{}
-	mi := &file_arbiter_proto_msgTypes[44]
+	mi := &file_arbiter_proto_msgTypes[45]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3765,7 +3848,7 @@ func (x *GetPromotionOutcomesRequest) String() string {
 func (*GetPromotionOutcomesRequest) ProtoMessage() {}
 
 func (x *GetPromotionOutcomesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_arbiter_proto_msgTypes[44]
+	mi := &file_arbiter_proto_msgTypes[45]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3778,7 +3861,7 @@ func (x *GetPromotionOutcomesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetPromotionOutcomesRequest.ProtoReflect.Descriptor instead.
 func (*GetPromotionOutcomesRequest) Descriptor() ([]byte, []int) {
-	return file_arbiter_proto_rawDescGZIP(), []int{44}
+	return file_arbiter_proto_rawDescGZIP(), []int{45}
 }
 
 func (x *GetPromotionOutcomesRequest) GetTableId() string {
@@ -3856,7 +3939,7 @@ type PromotionOutcome struct {
 
 func (x *PromotionOutcome) Reset() {
 	*x = PromotionOutcome{}
-	mi := &file_arbiter_proto_msgTypes[45]
+	mi := &file_arbiter_proto_msgTypes[46]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3868,7 +3951,7 @@ func (x *PromotionOutcome) String() string {
 func (*PromotionOutcome) ProtoMessage() {}
 
 func (x *PromotionOutcome) ProtoReflect() protoreflect.Message {
-	mi := &file_arbiter_proto_msgTypes[45]
+	mi := &file_arbiter_proto_msgTypes[46]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3881,7 +3964,7 @@ func (x *PromotionOutcome) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PromotionOutcome.ProtoReflect.Descriptor instead.
 func (*PromotionOutcome) Descriptor() ([]byte, []int) {
-	return file_arbiter_proto_rawDescGZIP(), []int{45}
+	return file_arbiter_proto_rawDescGZIP(), []int{46}
 }
 
 func (x *PromotionOutcome) GetPromotionSeq() uint64 {
@@ -3997,7 +4080,7 @@ type PromotionOutcomes struct {
 
 func (x *PromotionOutcomes) Reset() {
 	*x = PromotionOutcomes{}
-	mi := &file_arbiter_proto_msgTypes[46]
+	mi := &file_arbiter_proto_msgTypes[47]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4009,7 +4092,7 @@ func (x *PromotionOutcomes) String() string {
 func (*PromotionOutcomes) ProtoMessage() {}
 
 func (x *PromotionOutcomes) ProtoReflect() protoreflect.Message {
-	mi := &file_arbiter_proto_msgTypes[46]
+	mi := &file_arbiter_proto_msgTypes[47]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4022,7 +4105,7 @@ func (x *PromotionOutcomes) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PromotionOutcomes.ProtoReflect.Descriptor instead.
 func (*PromotionOutcomes) Descriptor() ([]byte, []int) {
-	return file_arbiter_proto_rawDescGZIP(), []int{46}
+	return file_arbiter_proto_rawDescGZIP(), []int{47}
 }
 
 func (x *PromotionOutcomes) GetPromotionSeq() uint64 {
@@ -4074,7 +4157,7 @@ type StatementCandidates struct {
 
 func (x *StatementCandidates) Reset() {
 	*x = StatementCandidates{}
-	mi := &file_arbiter_proto_msgTypes[47]
+	mi := &file_arbiter_proto_msgTypes[48]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4086,7 +4169,7 @@ func (x *StatementCandidates) String() string {
 func (*StatementCandidates) ProtoMessage() {}
 
 func (x *StatementCandidates) ProtoReflect() protoreflect.Message {
-	mi := &file_arbiter_proto_msgTypes[47]
+	mi := &file_arbiter_proto_msgTypes[48]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4099,7 +4182,7 @@ func (x *StatementCandidates) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StatementCandidates.ProtoReflect.Descriptor instead.
 func (*StatementCandidates) Descriptor() ([]byte, []int) {
-	return file_arbiter_proto_rawDescGZIP(), []int{47}
+	return file_arbiter_proto_rawDescGZIP(), []int{48}
 }
 
 func (x *StatementCandidates) GetStatementSeq() uint64 {
@@ -4188,7 +4271,7 @@ type VerifierEvidence struct {
 
 func (x *VerifierEvidence) Reset() {
 	*x = VerifierEvidence{}
-	mi := &file_arbiter_proto_msgTypes[48]
+	mi := &file_arbiter_proto_msgTypes[49]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4200,7 +4283,7 @@ func (x *VerifierEvidence) String() string {
 func (*VerifierEvidence) ProtoMessage() {}
 
 func (x *VerifierEvidence) ProtoReflect() protoreflect.Message {
-	mi := &file_arbiter_proto_msgTypes[48]
+	mi := &file_arbiter_proto_msgTypes[49]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4213,7 +4296,7 @@ func (x *VerifierEvidence) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use VerifierEvidence.ProtoReflect.Descriptor instead.
 func (*VerifierEvidence) Descriptor() ([]byte, []int) {
-	return file_arbiter_proto_rawDescGZIP(), []int{48}
+	return file_arbiter_proto_rawDescGZIP(), []int{49}
 }
 
 func (x *VerifierEvidence) GetReplicaId() string {
@@ -4330,7 +4413,7 @@ type BlockVerification struct {
 
 func (x *BlockVerification) Reset() {
 	*x = BlockVerification{}
-	mi := &file_arbiter_proto_msgTypes[49]
+	mi := &file_arbiter_proto_msgTypes[50]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4342,7 +4425,7 @@ func (x *BlockVerification) String() string {
 func (*BlockVerification) ProtoMessage() {}
 
 func (x *BlockVerification) ProtoReflect() protoreflect.Message {
-	mi := &file_arbiter_proto_msgTypes[49]
+	mi := &file_arbiter_proto_msgTypes[50]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4355,7 +4438,7 @@ func (x *BlockVerification) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use BlockVerification.ProtoReflect.Descriptor instead.
 func (*BlockVerification) Descriptor() ([]byte, []int) {
-	return file_arbiter_proto_rawDescGZIP(), []int{49}
+	return file_arbiter_proto_rawDescGZIP(), []int{50}
 }
 
 func (x *BlockVerification) GetHeader() *L3BlockHeader {
@@ -4529,7 +4612,7 @@ type BlockGroupRef struct {
 
 func (x *BlockGroupRef) Reset() {
 	*x = BlockGroupRef{}
-	mi := &file_arbiter_proto_msgTypes[50]
+	mi := &file_arbiter_proto_msgTypes[51]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4541,7 +4624,7 @@ func (x *BlockGroupRef) String() string {
 func (*BlockGroupRef) ProtoMessage() {}
 
 func (x *BlockGroupRef) ProtoReflect() protoreflect.Message {
-	mi := &file_arbiter_proto_msgTypes[50]
+	mi := &file_arbiter_proto_msgTypes[51]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4554,7 +4637,7 @@ func (x *BlockGroupRef) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use BlockGroupRef.ProtoReflect.Descriptor instead.
 func (*BlockGroupRef) Descriptor() ([]byte, []int) {
-	return file_arbiter_proto_rawDescGZIP(), []int{50}
+	return file_arbiter_proto_rawDescGZIP(), []int{51}
 }
 
 func (x *BlockGroupRef) GetDatabaseId() string {
@@ -4588,7 +4671,7 @@ type BlockReselection struct {
 
 func (x *BlockReselection) Reset() {
 	*x = BlockReselection{}
-	mi := &file_arbiter_proto_msgTypes[51]
+	mi := &file_arbiter_proto_msgTypes[52]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4600,7 +4683,7 @@ func (x *BlockReselection) String() string {
 func (*BlockReselection) ProtoMessage() {}
 
 func (x *BlockReselection) ProtoReflect() protoreflect.Message {
-	mi := &file_arbiter_proto_msgTypes[51]
+	mi := &file_arbiter_proto_msgTypes[52]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4613,7 +4696,7 @@ func (x *BlockReselection) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use BlockReselection.ProtoReflect.Descriptor instead.
 func (*BlockReselection) Descriptor() ([]byte, []int) {
-	return file_arbiter_proto_rawDescGZIP(), []int{51}
+	return file_arbiter_proto_rawDescGZIP(), []int{52}
 }
 
 func (x *BlockReselection) GetReplaced() []string {
@@ -4666,7 +4749,7 @@ type GetHistoryCheckpointsRequest struct {
 
 func (x *GetHistoryCheckpointsRequest) Reset() {
 	*x = GetHistoryCheckpointsRequest{}
-	mi := &file_arbiter_proto_msgTypes[52]
+	mi := &file_arbiter_proto_msgTypes[53]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4678,7 +4761,7 @@ func (x *GetHistoryCheckpointsRequest) String() string {
 func (*GetHistoryCheckpointsRequest) ProtoMessage() {}
 
 func (x *GetHistoryCheckpointsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_arbiter_proto_msgTypes[52]
+	mi := &file_arbiter_proto_msgTypes[53]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4691,7 +4774,7 @@ func (x *GetHistoryCheckpointsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetHistoryCheckpointsRequest.ProtoReflect.Descriptor instead.
 func (*GetHistoryCheckpointsRequest) Descriptor() ([]byte, []int) {
-	return file_arbiter_proto_rawDescGZIP(), []int{52}
+	return file_arbiter_proto_rawDescGZIP(), []int{53}
 }
 
 // HistoryCheckpoint is one applied PruneHistoryCmd: the last block it
@@ -4719,7 +4802,7 @@ type HistoryCheckpoint struct {
 
 func (x *HistoryCheckpoint) Reset() {
 	*x = HistoryCheckpoint{}
-	mi := &file_arbiter_proto_msgTypes[53]
+	mi := &file_arbiter_proto_msgTypes[54]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4731,7 +4814,7 @@ func (x *HistoryCheckpoint) String() string {
 func (*HistoryCheckpoint) ProtoMessage() {}
 
 func (x *HistoryCheckpoint) ProtoReflect() protoreflect.Message {
-	mi := &file_arbiter_proto_msgTypes[53]
+	mi := &file_arbiter_proto_msgTypes[54]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4744,7 +4827,7 @@ func (x *HistoryCheckpoint) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HistoryCheckpoint.ProtoReflect.Descriptor instead.
 func (*HistoryCheckpoint) Descriptor() ([]byte, []int) {
-	return file_arbiter_proto_rawDescGZIP(), []int{53}
+	return file_arbiter_proto_rawDescGZIP(), []int{54}
 }
 
 func (x *HistoryCheckpoint) GetThroughBlockSeq() uint64 {
@@ -4833,7 +4916,7 @@ type HistoryCheckpoints struct {
 
 func (x *HistoryCheckpoints) Reset() {
 	*x = HistoryCheckpoints{}
-	mi := &file_arbiter_proto_msgTypes[54]
+	mi := &file_arbiter_proto_msgTypes[55]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4845,7 +4928,7 @@ func (x *HistoryCheckpoints) String() string {
 func (*HistoryCheckpoints) ProtoMessage() {}
 
 func (x *HistoryCheckpoints) ProtoReflect() protoreflect.Message {
-	mi := &file_arbiter_proto_msgTypes[54]
+	mi := &file_arbiter_proto_msgTypes[55]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4858,7 +4941,7 @@ func (x *HistoryCheckpoints) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HistoryCheckpoints.ProtoReflect.Descriptor instead.
 func (*HistoryCheckpoints) Descriptor() ([]byte, []int) {
-	return file_arbiter_proto_rawDescGZIP(), []int{54}
+	return file_arbiter_proto_rawDescGZIP(), []int{55}
 }
 
 func (x *HistoryCheckpoints) GetCheckpoints() []*HistoryCheckpoint {
@@ -4886,7 +4969,7 @@ type SnapshotQueryControlBinding struct {
 
 func (x *SnapshotQueryControlBinding) Reset() {
 	*x = SnapshotQueryControlBinding{}
-	mi := &file_arbiter_proto_msgTypes[55]
+	mi := &file_arbiter_proto_msgTypes[56]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4898,7 +4981,7 @@ func (x *SnapshotQueryControlBinding) String() string {
 func (*SnapshotQueryControlBinding) ProtoMessage() {}
 
 func (x *SnapshotQueryControlBinding) ProtoReflect() protoreflect.Message {
-	mi := &file_arbiter_proto_msgTypes[55]
+	mi := &file_arbiter_proto_msgTypes[56]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4911,7 +4994,7 @@ func (x *SnapshotQueryControlBinding) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SnapshotQueryControlBinding.ProtoReflect.Descriptor instead.
 func (*SnapshotQueryControlBinding) Descriptor() ([]byte, []int) {
-	return file_arbiter_proto_rawDescGZIP(), []int{55}
+	return file_arbiter_proto_rawDescGZIP(), []int{56}
 }
 
 func (x *SnapshotQueryControlBinding) GetOperation() string {
@@ -4992,7 +5075,7 @@ type AcquireSnapshotQueryRequest struct {
 
 func (x *AcquireSnapshotQueryRequest) Reset() {
 	*x = AcquireSnapshotQueryRequest{}
-	mi := &file_arbiter_proto_msgTypes[56]
+	mi := &file_arbiter_proto_msgTypes[57]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5004,7 +5087,7 @@ func (x *AcquireSnapshotQueryRequest) String() string {
 func (*AcquireSnapshotQueryRequest) ProtoMessage() {}
 
 func (x *AcquireSnapshotQueryRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_arbiter_proto_msgTypes[56]
+	mi := &file_arbiter_proto_msgTypes[57]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5017,7 +5100,7 @@ func (x *AcquireSnapshotQueryRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AcquireSnapshotQueryRequest.ProtoReflect.Descriptor instead.
 func (*AcquireSnapshotQueryRequest) Descriptor() ([]byte, []int) {
-	return file_arbiter_proto_rawDescGZIP(), []int{56}
+	return file_arbiter_proto_rawDescGZIP(), []int{57}
 }
 
 func (x *AcquireSnapshotQueryRequest) GetNetworkId() string {
@@ -5092,7 +5175,7 @@ type GetSnapshotQueryReservationRequest struct {
 
 func (x *GetSnapshotQueryReservationRequest) Reset() {
 	*x = GetSnapshotQueryReservationRequest{}
-	mi := &file_arbiter_proto_msgTypes[57]
+	mi := &file_arbiter_proto_msgTypes[58]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5104,7 +5187,7 @@ func (x *GetSnapshotQueryReservationRequest) String() string {
 func (*GetSnapshotQueryReservationRequest) ProtoMessage() {}
 
 func (x *GetSnapshotQueryReservationRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_arbiter_proto_msgTypes[57]
+	mi := &file_arbiter_proto_msgTypes[58]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5117,7 +5200,7 @@ func (x *GetSnapshotQueryReservationRequest) ProtoReflect() protoreflect.Message
 
 // Deprecated: Use GetSnapshotQueryReservationRequest.ProtoReflect.Descriptor instead.
 func (*GetSnapshotQueryReservationRequest) Descriptor() ([]byte, []int) {
-	return file_arbiter_proto_rawDescGZIP(), []int{57}
+	return file_arbiter_proto_rawDescGZIP(), []int{58}
 }
 
 func (x *GetSnapshotQueryReservationRequest) GetNetworkId() string {
@@ -5207,7 +5290,7 @@ type ReleaseSnapshotQueryRequest struct {
 
 func (x *ReleaseSnapshotQueryRequest) Reset() {
 	*x = ReleaseSnapshotQueryRequest{}
-	mi := &file_arbiter_proto_msgTypes[58]
+	mi := &file_arbiter_proto_msgTypes[59]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5219,7 +5302,7 @@ func (x *ReleaseSnapshotQueryRequest) String() string {
 func (*ReleaseSnapshotQueryRequest) ProtoMessage() {}
 
 func (x *ReleaseSnapshotQueryRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_arbiter_proto_msgTypes[58]
+	mi := &file_arbiter_proto_msgTypes[59]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5232,7 +5315,7 @@ func (x *ReleaseSnapshotQueryRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReleaseSnapshotQueryRequest.ProtoReflect.Descriptor instead.
 func (*ReleaseSnapshotQueryRequest) Descriptor() ([]byte, []int) {
-	return file_arbiter_proto_rawDescGZIP(), []int{58}
+	return file_arbiter_proto_rawDescGZIP(), []int{59}
 }
 
 func (x *ReleaseSnapshotQueryRequest) GetNetworkId() string {
@@ -5319,7 +5402,7 @@ type GetSnapshotQueryStatusRequest struct {
 
 func (x *GetSnapshotQueryStatusRequest) Reset() {
 	*x = GetSnapshotQueryStatusRequest{}
-	mi := &file_arbiter_proto_msgTypes[59]
+	mi := &file_arbiter_proto_msgTypes[60]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5331,7 +5414,7 @@ func (x *GetSnapshotQueryStatusRequest) String() string {
 func (*GetSnapshotQueryStatusRequest) ProtoMessage() {}
 
 func (x *GetSnapshotQueryStatusRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_arbiter_proto_msgTypes[59]
+	mi := &file_arbiter_proto_msgTypes[60]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5344,7 +5427,7 @@ func (x *GetSnapshotQueryStatusRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetSnapshotQueryStatusRequest.ProtoReflect.Descriptor instead.
 func (*GetSnapshotQueryStatusRequest) Descriptor() ([]byte, []int) {
-	return file_arbiter_proto_rawDescGZIP(), []int{59}
+	return file_arbiter_proto_rawDescGZIP(), []int{60}
 }
 
 func (x *GetSnapshotQueryStatusRequest) GetNetworkId() string {
@@ -5406,7 +5489,7 @@ type SnapshotBarrier struct {
 
 func (x *SnapshotBarrier) Reset() {
 	*x = SnapshotBarrier{}
-	mi := &file_arbiter_proto_msgTypes[60]
+	mi := &file_arbiter_proto_msgTypes[61]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5418,7 +5501,7 @@ func (x *SnapshotBarrier) String() string {
 func (*SnapshotBarrier) ProtoMessage() {}
 
 func (x *SnapshotBarrier) ProtoReflect() protoreflect.Message {
-	mi := &file_arbiter_proto_msgTypes[60]
+	mi := &file_arbiter_proto_msgTypes[61]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5431,7 +5514,7 @@ func (x *SnapshotBarrier) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SnapshotBarrier.ProtoReflect.Descriptor instead.
 func (*SnapshotBarrier) Descriptor() ([]byte, []int) {
-	return file_arbiter_proto_rawDescGZIP(), []int{60}
+	return file_arbiter_proto_rawDescGZIP(), []int{61}
 }
 
 func (x *SnapshotBarrier) GetState() string {
@@ -5495,7 +5578,7 @@ type SnapshotArtifactReadySubmission struct {
 
 func (x *SnapshotArtifactReadySubmission) Reset() {
 	*x = SnapshotArtifactReadySubmission{}
-	mi := &file_arbiter_proto_msgTypes[61]
+	mi := &file_arbiter_proto_msgTypes[62]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5507,7 +5590,7 @@ func (x *SnapshotArtifactReadySubmission) String() string {
 func (*SnapshotArtifactReadySubmission) ProtoMessage() {}
 
 func (x *SnapshotArtifactReadySubmission) ProtoReflect() protoreflect.Message {
-	mi := &file_arbiter_proto_msgTypes[61]
+	mi := &file_arbiter_proto_msgTypes[62]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5520,7 +5603,7 @@ func (x *SnapshotArtifactReadySubmission) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SnapshotArtifactReadySubmission.ProtoReflect.Descriptor instead.
 func (*SnapshotArtifactReadySubmission) Descriptor() ([]byte, []int) {
-	return file_arbiter_proto_rawDescGZIP(), []int{61}
+	return file_arbiter_proto_rawDescGZIP(), []int{62}
 }
 
 func (x *SnapshotArtifactReadySubmission) GetRecord() *SnapshotArtifactReady {
@@ -5549,7 +5632,7 @@ type GetPublishedSnapshotRequest struct {
 
 func (x *GetPublishedSnapshotRequest) Reset() {
 	*x = GetPublishedSnapshotRequest{}
-	mi := &file_arbiter_proto_msgTypes[62]
+	mi := &file_arbiter_proto_msgTypes[63]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5561,7 +5644,7 @@ func (x *GetPublishedSnapshotRequest) String() string {
 func (*GetPublishedSnapshotRequest) ProtoMessage() {}
 
 func (x *GetPublishedSnapshotRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_arbiter_proto_msgTypes[62]
+	mi := &file_arbiter_proto_msgTypes[63]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5574,7 +5657,7 @@ func (x *GetPublishedSnapshotRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetPublishedSnapshotRequest.ProtoReflect.Descriptor instead.
 func (*GetPublishedSnapshotRequest) Descriptor() ([]byte, []int) {
-	return file_arbiter_proto_rawDescGZIP(), []int{62}
+	return file_arbiter_proto_rawDescGZIP(), []int{63}
 }
 
 func (x *GetPublishedSnapshotRequest) GetNetworkId() string {
@@ -5614,7 +5697,7 @@ type PublishedSnapshot struct {
 
 func (x *PublishedSnapshot) Reset() {
 	*x = PublishedSnapshot{}
-	mi := &file_arbiter_proto_msgTypes[63]
+	mi := &file_arbiter_proto_msgTypes[64]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5626,7 +5709,7 @@ func (x *PublishedSnapshot) String() string {
 func (*PublishedSnapshot) ProtoMessage() {}
 
 func (x *PublishedSnapshot) ProtoReflect() protoreflect.Message {
-	mi := &file_arbiter_proto_msgTypes[63]
+	mi := &file_arbiter_proto_msgTypes[64]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5639,7 +5722,7 @@ func (x *PublishedSnapshot) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PublishedSnapshot.ProtoReflect.Descriptor instead.
 func (*PublishedSnapshot) Descriptor() ([]byte, []int) {
-	return file_arbiter_proto_rawDescGZIP(), []int{63}
+	return file_arbiter_proto_rawDescGZIP(), []int{64}
 }
 
 func (x *PublishedSnapshot) GetManifest() *SafeSnapshotManifest {
@@ -5684,7 +5767,7 @@ type GetQueryPolicyRequest struct {
 
 func (x *GetQueryPolicyRequest) Reset() {
 	*x = GetQueryPolicyRequest{}
-	mi := &file_arbiter_proto_msgTypes[64]
+	mi := &file_arbiter_proto_msgTypes[65]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5696,7 +5779,7 @@ func (x *GetQueryPolicyRequest) String() string {
 func (*GetQueryPolicyRequest) ProtoMessage() {}
 
 func (x *GetQueryPolicyRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_arbiter_proto_msgTypes[64]
+	mi := &file_arbiter_proto_msgTypes[65]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5709,7 +5792,7 @@ func (x *GetQueryPolicyRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetQueryPolicyRequest.ProtoReflect.Descriptor instead.
 func (*GetQueryPolicyRequest) Descriptor() ([]byte, []int) {
-	return file_arbiter_proto_rawDescGZIP(), []int{64}
+	return file_arbiter_proto_rawDescGZIP(), []int{65}
 }
 
 func (x *GetQueryPolicyRequest) GetNetworkId() string {
@@ -5755,7 +5838,7 @@ type QueryPolicyStatus struct {
 
 func (x *QueryPolicyStatus) Reset() {
 	*x = QueryPolicyStatus{}
-	mi := &file_arbiter_proto_msgTypes[65]
+	mi := &file_arbiter_proto_msgTypes[66]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5767,7 +5850,7 @@ func (x *QueryPolicyStatus) String() string {
 func (*QueryPolicyStatus) ProtoMessage() {}
 
 func (x *QueryPolicyStatus) ProtoReflect() protoreflect.Message {
-	mi := &file_arbiter_proto_msgTypes[65]
+	mi := &file_arbiter_proto_msgTypes[66]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5780,7 +5863,7 @@ func (x *QueryPolicyStatus) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use QueryPolicyStatus.ProtoReflect.Descriptor instead.
 func (*QueryPolicyStatus) Descriptor() ([]byte, []int) {
-	return file_arbiter_proto_rawDescGZIP(), []int{65}
+	return file_arbiter_proto_rawDescGZIP(), []int{66}
 }
 
 func (x *QueryPolicyStatus) GetFound() bool {
@@ -5819,7 +5902,7 @@ type SnapshotArtifactEntry struct {
 
 func (x *SnapshotArtifactEntry) Reset() {
 	*x = SnapshotArtifactEntry{}
-	mi := &file_arbiter_proto_msgTypes[66]
+	mi := &file_arbiter_proto_msgTypes[67]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5831,7 +5914,7 @@ func (x *SnapshotArtifactEntry) String() string {
 func (*SnapshotArtifactEntry) ProtoMessage() {}
 
 func (x *SnapshotArtifactEntry) ProtoReflect() protoreflect.Message {
-	mi := &file_arbiter_proto_msgTypes[66]
+	mi := &file_arbiter_proto_msgTypes[67]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5844,7 +5927,7 @@ func (x *SnapshotArtifactEntry) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SnapshotArtifactEntry.ProtoReflect.Descriptor instead.
 func (*SnapshotArtifactEntry) Descriptor() ([]byte, []int) {
-	return file_arbiter_proto_rawDescGZIP(), []int{66}
+	return file_arbiter_proto_rawDescGZIP(), []int{67}
 }
 
 func (x *SnapshotArtifactEntry) GetTableId() string {
@@ -5900,7 +5983,7 @@ type SnapshotArtifactSet struct {
 
 func (x *SnapshotArtifactSet) Reset() {
 	*x = SnapshotArtifactSet{}
-	mi := &file_arbiter_proto_msgTypes[67]
+	mi := &file_arbiter_proto_msgTypes[68]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5912,7 +5995,7 @@ func (x *SnapshotArtifactSet) String() string {
 func (*SnapshotArtifactSet) ProtoMessage() {}
 
 func (x *SnapshotArtifactSet) ProtoReflect() protoreflect.Message {
-	mi := &file_arbiter_proto_msgTypes[67]
+	mi := &file_arbiter_proto_msgTypes[68]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5925,7 +6008,7 @@ func (x *SnapshotArtifactSet) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SnapshotArtifactSet.ProtoReflect.Descriptor instead.
 func (*SnapshotArtifactSet) Descriptor() ([]byte, []int) {
-	return file_arbiter_proto_rawDescGZIP(), []int{67}
+	return file_arbiter_proto_rawDescGZIP(), []int{68}
 }
 
 func (x *SnapshotArtifactSet) GetParts() []*SnapshotArtifactEntry {
@@ -6044,13 +6127,20 @@ const file_arbiter_proto_rawDesc = "" +
 	"\fpartition_id\x18\x02 \x01(\tR\vpartitionId\x12#\n" +
 	"\rpromotion_seq\x18\x03 \x01(\x04R\fpromotionSeq\x12&\n" +
 	"\x05parts\x18\x04 \x03(\v2\x10.arbiter.PartRefR\x05parts\x12,\n" +
-	"\x12rejected_block_seq\x18\x05 \x01(\x04R\x10rejectedBlockSeq\"\xc5\x01\n" +
+	"\x12rejected_block_seq\x18\x05 \x01(\x04R\x10rejectedBlockSeq\"\x83\x02\n" +
 	"\x10PromotionCommand\x129\n" +
 	"\apromote\x18\x01 \x01(\v2\x1d.arbiter.PromoteSafePartitionH\x00R\apromote\x122\n" +
 	"\acleanup\x18\x02 \x01(\v2\x16.arbiter.UnsafeCleanupH\x00R\acleanup\x12\x16\n" +
-	"\x06settle\x18\x03 \x01(\bR\x06settle\x12#\n" +
+	"\x06settle\x18\x03 \x01(\bR\x06settle\x12<\n" +
+	"\fsettle_proof\x18\x04 \x01(\v2\x19.arbiter.SettleTrackProofR\vsettleProof\x12#\n" +
 	"\rauthority_jws\x18\x0f \x01(\tR\fauthorityJwsB\x05\n" +
-	"\x03cmd\"=\n" +
+	"\x03cmd\"\xae\x01\n" +
+	"\x10SettleTrackProof\x12\x1d\n" +
+	"\n" +
+	"indexer_id\x18\x01 \x01(\x04R\tindexerId\x12/\n" +
+	"\x13expected_generation\x18\x02 \x01(\x04R\x12expectedGeneration\x12%\n" +
+	"\x0epromotion_seqs\x18\x03 \x03(\x04R\rpromotionSeqs\x12#\n" +
+	"\rauthority_jws\x18\x04 \x01(\tR\fauthorityJws\"=\n" +
 	"\n" +
 	"SNodeHello\x12\x17\n" +
 	"\anode_id\x18\x01 \x01(\tR\x06nodeId\x12\x16\n" +
@@ -6525,7 +6615,7 @@ func file_arbiter_proto_rawDescGZIP() []byte {
 }
 
 var file_arbiter_proto_enumTypes = make([]protoimpl.EnumInfo, 3)
-var file_arbiter_proto_msgTypes = make([]protoimpl.MessageInfo, 68)
+var file_arbiter_proto_msgTypes = make([]protoimpl.MessageInfo, 69)
 var file_arbiter_proto_goTypes = []any{
 	(StatementKind)(0),                         // 0: arbiter.StatementKind
 	(AdmissionCode)(0),                         // 1: arbiter.AdmissionCode
@@ -6545,76 +6635,77 @@ var file_arbiter_proto_goTypes = []any{
 	(*PromoteSafePartition)(nil),               // 15: arbiter.PromoteSafePartition
 	(*UnsafeCleanup)(nil),                      // 16: arbiter.UnsafeCleanup
 	(*PromotionCommand)(nil),                   // 17: arbiter.PromotionCommand
-	(*SNodeHello)(nil),                         // 18: arbiter.SNodeHello
-	(*SafePartMapping)(nil),                    // 19: arbiter.SafePartMapping
-	(*PromotionAck)(nil),                       // 20: arbiter.PromotionAck
-	(*CleanupAck)(nil),                         // 21: arbiter.CleanupAck
-	(*AnchorRef)(nil),                          // 22: arbiter.AnchorRef
-	(*GetSafeWatermarkRequest)(nil),            // 23: arbiter.GetSafeWatermarkRequest
-	(*SafeWatermark)(nil),                      // 24: arbiter.SafeWatermark
-	(*SnapshotRef)(nil),                        // 25: arbiter.SnapshotRef
-	(*BlockRef)(nil),                           // 26: arbiter.BlockRef
-	(*L3BlockHeader)(nil),                      // 27: arbiter.L3BlockHeader
-	(*TableSetAdd)(nil),                        // 28: arbiter.TableSetAdd
-	(*TableSetTransition)(nil),                 // 29: arbiter.TableSetTransition
-	(*L3BlockTrack)(nil),                       // 30: arbiter.L3BlockTrack
-	(*L3BlockRef)(nil),                         // 31: arbiter.L3BlockRef
-	(*L3Block)(nil),                            // 32: arbiter.L3Block
-	(*NodeRegistration)(nil),                   // 33: arbiter.NodeRegistration
-	(*NodeRef)(nil),                            // 34: arbiter.NodeRef
-	(*NodeLeaseRenewal)(nil),                   // 35: arbiter.NodeLeaseRenewal
-	(*Ack)(nil),                                // 36: arbiter.Ack
-	(*NotLeader)(nil),                          // 37: arbiter.NotLeader
-	(*GetStatementStatusRequest)(nil),          // 38: arbiter.GetStatementStatusRequest
-	(*StatementStatus)(nil),                    // 39: arbiter.StatementStatus
-	(*AnchorFinalityAttestation)(nil),          // 40: arbiter.AnchorFinalityAttestation
-	(*GetClientSeqStateRequest)(nil),           // 41: arbiter.GetClientSeqStateRequest
-	(*ClientSeqRange)(nil),                     // 42: arbiter.ClientSeqRange
-	(*ClientSeqState)(nil),                     // 43: arbiter.ClientSeqState
-	(*GetPartitionStatesRequest)(nil),          // 44: arbiter.GetPartitionStatesRequest
-	(*PartitionStateEntry)(nil),                // 45: arbiter.PartitionStateEntry
-	(*PartitionStates)(nil),                    // 46: arbiter.PartitionStates
-	(*GetPromotionOutcomesRequest)(nil),        // 47: arbiter.GetPromotionOutcomesRequest
-	(*PromotionOutcome)(nil),                   // 48: arbiter.PromotionOutcome
-	(*PromotionOutcomes)(nil),                  // 49: arbiter.PromotionOutcomes
-	(*StatementCandidates)(nil),                // 50: arbiter.StatementCandidates
-	(*VerifierEvidence)(nil),                   // 51: arbiter.VerifierEvidence
-	(*BlockVerification)(nil),                  // 52: arbiter.BlockVerification
-	(*BlockGroupRef)(nil),                      // 53: arbiter.BlockGroupRef
-	(*BlockReselection)(nil),                   // 54: arbiter.BlockReselection
-	(*GetHistoryCheckpointsRequest)(nil),       // 55: arbiter.GetHistoryCheckpointsRequest
-	(*HistoryCheckpoint)(nil),                  // 56: arbiter.HistoryCheckpoint
-	(*HistoryCheckpoints)(nil),                 // 57: arbiter.HistoryCheckpoints
-	(*SnapshotQueryControlBinding)(nil),        // 58: arbiter.SnapshotQueryControlBinding
-	(*AcquireSnapshotQueryRequest)(nil),        // 59: arbiter.AcquireSnapshotQueryRequest
-	(*GetSnapshotQueryReservationRequest)(nil), // 60: arbiter.GetSnapshotQueryReservationRequest
-	(*ReleaseSnapshotQueryRequest)(nil),        // 61: arbiter.ReleaseSnapshotQueryRequest
-	(*GetSnapshotQueryStatusRequest)(nil),      // 62: arbiter.GetSnapshotQueryStatusRequest
-	(*SnapshotBarrier)(nil),                    // 63: arbiter.SnapshotBarrier
-	(*SnapshotArtifactReadySubmission)(nil),    // 64: arbiter.SnapshotArtifactReadySubmission
-	(*GetPublishedSnapshotRequest)(nil),        // 65: arbiter.GetPublishedSnapshotRequest
-	(*PublishedSnapshot)(nil),                  // 66: arbiter.PublishedSnapshot
-	(*GetQueryPolicyRequest)(nil),              // 67: arbiter.GetQueryPolicyRequest
-	(*QueryPolicyStatus)(nil),                  // 68: arbiter.QueryPolicyStatus
-	(*SnapshotArtifactEntry)(nil),              // 69: arbiter.SnapshotArtifactEntry
-	(*SnapshotArtifactSet)(nil),                // 70: arbiter.SnapshotArtifactSet
-	(*ReplayJob)(nil),                          // 71: arbiter.ReplayJob
-	(*SnapshotQueryJob)(nil),                   // 72: arbiter.SnapshotQueryJob
-	(*PartManifestEntry)(nil),                  // 73: arbiter.PartManifestEntry
-	(*ReplayAttestation)(nil),                  // 74: arbiter.ReplayAttestation
-	(*SnapshotQueryReservation)(nil),           // 75: arbiter.SnapshotQueryReservation
-	(*SnapshotArtifactReady)(nil),              // 76: arbiter.SnapshotArtifactReady
-	(*SafeSnapshotManifest)(nil),               // 77: arbiter.SafeSnapshotManifest
-	(*ActiveQueryPolicy)(nil),                  // 78: arbiter.ActiveQueryPolicy
-	(*SnapshotQueryEnvelope)(nil),              // 79: arbiter.SnapshotQueryEnvelope
-	(*SnapshotQueryClaim)(nil),                 // 80: arbiter.SnapshotQueryClaim
-	(*SnapshotQueryAttestation)(nil),           // 81: arbiter.SnapshotQueryAttestation
-	(*MemberReadyCmd)(nil),                     // 82: arbiter.MemberReadyCmd
-	(*MemberCheckpointCmd)(nil),                // 83: arbiter.MemberCheckpointCmd
-	(*RecordTablePurgedCmd)(nil),               // 84: arbiter.RecordTablePurgedCmd
-	(*SnapshotQueryReservationStatus)(nil),     // 85: arbiter.SnapshotQueryReservationStatus
-	(*SnapshotQuerySubmitResult)(nil),          // 86: arbiter.SnapshotQuerySubmitResult
-	(*SnapshotQueryStatus)(nil),                // 87: arbiter.SnapshotQueryStatus
+	(*SettleTrackProof)(nil),                   // 18: arbiter.SettleTrackProof
+	(*SNodeHello)(nil),                         // 19: arbiter.SNodeHello
+	(*SafePartMapping)(nil),                    // 20: arbiter.SafePartMapping
+	(*PromotionAck)(nil),                       // 21: arbiter.PromotionAck
+	(*CleanupAck)(nil),                         // 22: arbiter.CleanupAck
+	(*AnchorRef)(nil),                          // 23: arbiter.AnchorRef
+	(*GetSafeWatermarkRequest)(nil),            // 24: arbiter.GetSafeWatermarkRequest
+	(*SafeWatermark)(nil),                      // 25: arbiter.SafeWatermark
+	(*SnapshotRef)(nil),                        // 26: arbiter.SnapshotRef
+	(*BlockRef)(nil),                           // 27: arbiter.BlockRef
+	(*L3BlockHeader)(nil),                      // 28: arbiter.L3BlockHeader
+	(*TableSetAdd)(nil),                        // 29: arbiter.TableSetAdd
+	(*TableSetTransition)(nil),                 // 30: arbiter.TableSetTransition
+	(*L3BlockTrack)(nil),                       // 31: arbiter.L3BlockTrack
+	(*L3BlockRef)(nil),                         // 32: arbiter.L3BlockRef
+	(*L3Block)(nil),                            // 33: arbiter.L3Block
+	(*NodeRegistration)(nil),                   // 34: arbiter.NodeRegistration
+	(*NodeRef)(nil),                            // 35: arbiter.NodeRef
+	(*NodeLeaseRenewal)(nil),                   // 36: arbiter.NodeLeaseRenewal
+	(*Ack)(nil),                                // 37: arbiter.Ack
+	(*NotLeader)(nil),                          // 38: arbiter.NotLeader
+	(*GetStatementStatusRequest)(nil),          // 39: arbiter.GetStatementStatusRequest
+	(*StatementStatus)(nil),                    // 40: arbiter.StatementStatus
+	(*AnchorFinalityAttestation)(nil),          // 41: arbiter.AnchorFinalityAttestation
+	(*GetClientSeqStateRequest)(nil),           // 42: arbiter.GetClientSeqStateRequest
+	(*ClientSeqRange)(nil),                     // 43: arbiter.ClientSeqRange
+	(*ClientSeqState)(nil),                     // 44: arbiter.ClientSeqState
+	(*GetPartitionStatesRequest)(nil),          // 45: arbiter.GetPartitionStatesRequest
+	(*PartitionStateEntry)(nil),                // 46: arbiter.PartitionStateEntry
+	(*PartitionStates)(nil),                    // 47: arbiter.PartitionStates
+	(*GetPromotionOutcomesRequest)(nil),        // 48: arbiter.GetPromotionOutcomesRequest
+	(*PromotionOutcome)(nil),                   // 49: arbiter.PromotionOutcome
+	(*PromotionOutcomes)(nil),                  // 50: arbiter.PromotionOutcomes
+	(*StatementCandidates)(nil),                // 51: arbiter.StatementCandidates
+	(*VerifierEvidence)(nil),                   // 52: arbiter.VerifierEvidence
+	(*BlockVerification)(nil),                  // 53: arbiter.BlockVerification
+	(*BlockGroupRef)(nil),                      // 54: arbiter.BlockGroupRef
+	(*BlockReselection)(nil),                   // 55: arbiter.BlockReselection
+	(*GetHistoryCheckpointsRequest)(nil),       // 56: arbiter.GetHistoryCheckpointsRequest
+	(*HistoryCheckpoint)(nil),                  // 57: arbiter.HistoryCheckpoint
+	(*HistoryCheckpoints)(nil),                 // 58: arbiter.HistoryCheckpoints
+	(*SnapshotQueryControlBinding)(nil),        // 59: arbiter.SnapshotQueryControlBinding
+	(*AcquireSnapshotQueryRequest)(nil),        // 60: arbiter.AcquireSnapshotQueryRequest
+	(*GetSnapshotQueryReservationRequest)(nil), // 61: arbiter.GetSnapshotQueryReservationRequest
+	(*ReleaseSnapshotQueryRequest)(nil),        // 62: arbiter.ReleaseSnapshotQueryRequest
+	(*GetSnapshotQueryStatusRequest)(nil),      // 63: arbiter.GetSnapshotQueryStatusRequest
+	(*SnapshotBarrier)(nil),                    // 64: arbiter.SnapshotBarrier
+	(*SnapshotArtifactReadySubmission)(nil),    // 65: arbiter.SnapshotArtifactReadySubmission
+	(*GetPublishedSnapshotRequest)(nil),        // 66: arbiter.GetPublishedSnapshotRequest
+	(*PublishedSnapshot)(nil),                  // 67: arbiter.PublishedSnapshot
+	(*GetQueryPolicyRequest)(nil),              // 68: arbiter.GetQueryPolicyRequest
+	(*QueryPolicyStatus)(nil),                  // 69: arbiter.QueryPolicyStatus
+	(*SnapshotArtifactEntry)(nil),              // 70: arbiter.SnapshotArtifactEntry
+	(*SnapshotArtifactSet)(nil),                // 71: arbiter.SnapshotArtifactSet
+	(*ReplayJob)(nil),                          // 72: arbiter.ReplayJob
+	(*SnapshotQueryJob)(nil),                   // 73: arbiter.SnapshotQueryJob
+	(*PartManifestEntry)(nil),                  // 74: arbiter.PartManifestEntry
+	(*ReplayAttestation)(nil),                  // 75: arbiter.ReplayAttestation
+	(*SnapshotQueryReservation)(nil),           // 76: arbiter.SnapshotQueryReservation
+	(*SnapshotArtifactReady)(nil),              // 77: arbiter.SnapshotArtifactReady
+	(*SafeSnapshotManifest)(nil),               // 78: arbiter.SafeSnapshotManifest
+	(*ActiveQueryPolicy)(nil),                  // 79: arbiter.ActiveQueryPolicy
+	(*SnapshotQueryEnvelope)(nil),              // 80: arbiter.SnapshotQueryEnvelope
+	(*SnapshotQueryClaim)(nil),                 // 81: arbiter.SnapshotQueryClaim
+	(*SnapshotQueryAttestation)(nil),           // 82: arbiter.SnapshotQueryAttestation
+	(*MemberReadyCmd)(nil),                     // 83: arbiter.MemberReadyCmd
+	(*MemberCheckpointCmd)(nil),                // 84: arbiter.MemberCheckpointCmd
+	(*RecordTablePurgedCmd)(nil),               // 85: arbiter.RecordTablePurgedCmd
+	(*SnapshotQueryReservationStatus)(nil),     // 86: arbiter.SnapshotQueryReservationStatus
+	(*SnapshotQuerySubmitResult)(nil),          // 87: arbiter.SnapshotQuerySubmitResult
+	(*SnapshotQueryStatus)(nil),                // 88: arbiter.SnapshotQueryStatus
 }
 var file_arbiter_proto_depIdxs = []int32{
 	3,  // 0: arbiter.StatementEnvelopeV2.statement_id:type_name -> arbiter.StatementID
@@ -6623,128 +6714,129 @@ var file_arbiter_proto_depIdxs = []int32{
 	3,  // 3: arbiter.RCRecord.statement_id:type_name -> arbiter.StatementID
 	6,  // 4: arbiter.RCRecord.candidate_parts:type_name -> arbiter.CandidatePart
 	7,  // 5: arbiter.RCRecord.partition_new_part_sums:type_name -> arbiter.PartitionLtHashSum
-	71, // 6: arbiter.VerifierDispatch.replay_job:type_name -> arbiter.ReplayJob
+	72, // 6: arbiter.VerifierDispatch.replay_job:type_name -> arbiter.ReplayJob
 	11, // 7: arbiter.VerifierDispatch.byte_side_scan:type_name -> arbiter.ByteSideScanRequest
-	72, // 8: arbiter.VerifierDispatch.snapshot_query_job:type_name -> arbiter.SnapshotQueryJob
+	73, // 8: arbiter.VerifierDispatch.snapshot_query_job:type_name -> arbiter.SnapshotQueryJob
 	14, // 9: arbiter.ByteSideScanRequest.parts:type_name -> arbiter.PartRef
 	12, // 10: arbiter.ByteSideScanMsg.parts:type_name -> arbiter.PartScan
 	14, // 11: arbiter.PromoteSafePartition.candidate_parts:type_name -> arbiter.PartRef
 	14, // 12: arbiter.UnsafeCleanup.parts:type_name -> arbiter.PartRef
 	15, // 13: arbiter.PromotionCommand.promote:type_name -> arbiter.PromoteSafePartition
 	16, // 14: arbiter.PromotionCommand.cleanup:type_name -> arbiter.UnsafeCleanup
-	19, // 15: arbiter.PromotionAck.parts:type_name -> arbiter.SafePartMapping
-	19, // 16: arbiter.PromotionAck.safe_partition_parts:type_name -> arbiter.SafePartMapping
-	22, // 17: arbiter.L3BlockHeader.l2_anchor_ref:type_name -> arbiter.AnchorRef
-	29, // 18: arbiter.L3BlockHeader.table_set_transition:type_name -> arbiter.TableSetTransition
-	30, // 19: arbiter.L3BlockHeader.track:type_name -> arbiter.L3BlockTrack
-	28, // 20: arbiter.TableSetTransition.adds:type_name -> arbiter.TableSetAdd
-	27, // 21: arbiter.L3Block.header:type_name -> arbiter.L3BlockHeader
-	4,  // 22: arbiter.L3Block.statements:type_name -> arbiter.StatementEnvelopeV2
-	2,  // 23: arbiter.NodeRegistration.roles:type_name -> arbiter.NodeRole
-	42, // 24: arbiter.ClientSeqState.ranges:type_name -> arbiter.ClientSeqRange
-	73, // 25: arbiter.PartitionStateEntry.safe_parts:type_name -> arbiter.PartManifestEntry
-	24, // 26: arbiter.PartitionStates.safe_watermark:type_name -> arbiter.SafeWatermark
-	45, // 27: arbiter.PartitionStates.partitions:type_name -> arbiter.PartitionStateEntry
-	15, // 28: arbiter.PromotionOutcome.promote:type_name -> arbiter.PromoteSafePartition
-	30, // 29: arbiter.PromotionOutcome.track:type_name -> arbiter.L3BlockTrack
-	20, // 30: arbiter.PromotionOutcome.ack:type_name -> arbiter.PromotionAck
-	48, // 31: arbiter.PromotionOutcomes.outcomes:type_name -> arbiter.PromotionOutcome
-	6,  // 32: arbiter.StatementCandidates.candidate_parts:type_name -> arbiter.CandidatePart
-	7,  // 33: arbiter.StatementCandidates.partition_new_part_sums:type_name -> arbiter.PartitionLtHashSum
-	74, // 34: arbiter.VerifierEvidence.attestation:type_name -> arbiter.ReplayAttestation
-	13, // 35: arbiter.VerifierEvidence.byte_side_scan:type_name -> arbiter.ByteSideScanMsg
-	27, // 36: arbiter.BlockVerification.header:type_name -> arbiter.L3BlockHeader
-	71, // 37: arbiter.BlockVerification.replay_job:type_name -> arbiter.ReplayJob
-	50, // 38: arbiter.BlockVerification.statements:type_name -> arbiter.StatementCandidates
-	14, // 39: arbiter.BlockVerification.scan_parts:type_name -> arbiter.PartRef
-	51, // 40: arbiter.BlockVerification.evidence:type_name -> arbiter.VerifierEvidence
-	22, // 41: arbiter.BlockVerification.anchor:type_name -> arbiter.AnchorRef
-	53, // 42: arbiter.BlockVerification.group_databases:type_name -> arbiter.BlockGroupRef
-	54, // 43: arbiter.BlockVerification.reselections:type_name -> arbiter.BlockReselection
-	40, // 44: arbiter.BlockVerification.finality_attestations:type_name -> arbiter.AnchorFinalityAttestation
-	56, // 45: arbiter.HistoryCheckpoints.checkpoints:type_name -> arbiter.HistoryCheckpoint
-	75, // 46: arbiter.SnapshotBarrier.reservation:type_name -> arbiter.SnapshotQueryReservation
-	76, // 47: arbiter.SnapshotArtifactReadySubmission.record:type_name -> arbiter.SnapshotArtifactReady
-	77, // 48: arbiter.PublishedSnapshot.manifest:type_name -> arbiter.SafeSnapshotManifest
-	78, // 49: arbiter.PublishedSnapshot.activation:type_name -> arbiter.ActiveQueryPolicy
-	64, // 50: arbiter.PublishedSnapshot.artifact_ready:type_name -> arbiter.SnapshotArtifactReadySubmission
-	78, // 51: arbiter.QueryPolicyStatus.activation:type_name -> arbiter.ActiveQueryPolicy
-	69, // 52: arbiter.SnapshotArtifactSet.parts:type_name -> arbiter.SnapshotArtifactEntry
-	4,  // 53: arbiter.ArbiterIngress.SubmitStatement:input_type -> arbiter.StatementEnvelopeV2
-	38, // 54: arbiter.ArbiterIngress.GetStatementStatus:input_type -> arbiter.GetStatementStatusRequest
-	59, // 55: arbiter.ArbiterIngress.AcquireSnapshotQuery:input_type -> arbiter.AcquireSnapshotQueryRequest
-	60, // 56: arbiter.ArbiterIngress.GetSnapshotQueryReservation:input_type -> arbiter.GetSnapshotQueryReservationRequest
-	61, // 57: arbiter.ArbiterIngress.ReleaseSnapshotQuery:input_type -> arbiter.ReleaseSnapshotQueryRequest
-	79, // 58: arbiter.ArbiterIngress.SubmitSnapshotQuery:input_type -> arbiter.SnapshotQueryEnvelope
-	62, // 59: arbiter.ArbiterIngress.GetSnapshotQueryStatus:input_type -> arbiter.GetSnapshotQueryStatusRequest
-	8,  // 60: arbiter.SourceClaims.RegisterResultClaim:input_type -> arbiter.RCRecord
-	80, // 61: arbiter.SourceClaims.RegisterSnapshotQueryClaim:input_type -> arbiter.SnapshotQueryClaim
-	64, // 62: arbiter.SourceClaims.RecordSnapshotArtifactReady:input_type -> arbiter.SnapshotArtifactReadySubmission
-	9,  // 63: arbiter.VerifierGateway.SubscribeVerifierDispatch:input_type -> arbiter.VerifierHello
-	74, // 64: arbiter.VerifierGateway.SubmitAttestation:input_type -> arbiter.ReplayAttestation
-	81, // 65: arbiter.VerifierGateway.SubmitSnapshotQueryAttestation:input_type -> arbiter.SnapshotQueryAttestation
-	13, // 66: arbiter.VerifierGateway.SubmitByteSideScan:input_type -> arbiter.ByteSideScanMsg
-	82, // 67: arbiter.VerifierGateway.SubmitMemberReady:input_type -> arbiter.MemberReadyCmd
-	83, // 68: arbiter.VerifierGateway.SubmitMemberCheckpoint:input_type -> arbiter.MemberCheckpointCmd
-	18, // 69: arbiter.PromotionGateway.SubscribePromotions:input_type -> arbiter.SNodeHello
-	20, // 70: arbiter.PromotionGateway.AckPromotion:input_type -> arbiter.PromotionAck
-	21, // 71: arbiter.PromotionGateway.AckCleanup:input_type -> arbiter.CleanupAck
-	84, // 72: arbiter.PromotionGateway.SubmitTablePurged:input_type -> arbiter.RecordTablePurgedCmd
-	40, // 73: arbiter.VoterGateway.SubmitAnchorFinalityAttestation:input_type -> arbiter.AnchorFinalityAttestation
-	23, // 74: arbiter.SafeState.GetSafeWatermark:input_type -> arbiter.GetSafeWatermarkRequest
-	25, // 75: arbiter.SafeState.GetManifest:input_type -> arbiter.SnapshotRef
-	26, // 76: arbiter.SafeState.GetManifestByBlock:input_type -> arbiter.BlockRef
-	31, // 77: arbiter.SafeState.GetL3Block:input_type -> arbiter.L3BlockRef
-	65, // 78: arbiter.SafeState.GetPublishedSnapshot:input_type -> arbiter.GetPublishedSnapshotRequest
-	67, // 79: arbiter.SafeState.GetQueryPolicy:input_type -> arbiter.GetQueryPolicyRequest
-	41, // 80: arbiter.SafeState.GetClientSeqState:input_type -> arbiter.GetClientSeqStateRequest
-	44, // 81: arbiter.SafeState.GetPartitionStates:input_type -> arbiter.GetPartitionStatesRequest
-	47, // 82: arbiter.SafeState.GetPromotionOutcomes:input_type -> arbiter.GetPromotionOutcomesRequest
-	31, // 83: arbiter.SafeState.GetBlockVerification:input_type -> arbiter.L3BlockRef
-	55, // 84: arbiter.SafeState.GetHistoryCheckpoints:input_type -> arbiter.GetHistoryCheckpointsRequest
-	33, // 85: arbiter.Membership.RegisterNode:input_type -> arbiter.NodeRegistration
-	34, // 86: arbiter.Membership.MarkActive:input_type -> arbiter.NodeRef
-	35, // 87: arbiter.Membership.RenewNodeLease:input_type -> arbiter.NodeLeaseRenewal
-	5,  // 88: arbiter.ArbiterIngress.SubmitStatement:output_type -> arbiter.SequencedAck
-	39, // 89: arbiter.ArbiterIngress.GetStatementStatus:output_type -> arbiter.StatementStatus
-	75, // 90: arbiter.ArbiterIngress.AcquireSnapshotQuery:output_type -> arbiter.SnapshotQueryReservation
-	85, // 91: arbiter.ArbiterIngress.GetSnapshotQueryReservation:output_type -> arbiter.SnapshotQueryReservationStatus
-	85, // 92: arbiter.ArbiterIngress.ReleaseSnapshotQuery:output_type -> arbiter.SnapshotQueryReservationStatus
-	86, // 93: arbiter.ArbiterIngress.SubmitSnapshotQuery:output_type -> arbiter.SnapshotQuerySubmitResult
-	87, // 94: arbiter.ArbiterIngress.GetSnapshotQueryStatus:output_type -> arbiter.SnapshotQueryStatus
-	36, // 95: arbiter.SourceClaims.RegisterResultClaim:output_type -> arbiter.Ack
-	36, // 96: arbiter.SourceClaims.RegisterSnapshotQueryClaim:output_type -> arbiter.Ack
-	36, // 97: arbiter.SourceClaims.RecordSnapshotArtifactReady:output_type -> arbiter.Ack
-	10, // 98: arbiter.VerifierGateway.SubscribeVerifierDispatch:output_type -> arbiter.VerifierDispatch
-	36, // 99: arbiter.VerifierGateway.SubmitAttestation:output_type -> arbiter.Ack
-	36, // 100: arbiter.VerifierGateway.SubmitSnapshotQueryAttestation:output_type -> arbiter.Ack
-	36, // 101: arbiter.VerifierGateway.SubmitByteSideScan:output_type -> arbiter.Ack
-	36, // 102: arbiter.VerifierGateway.SubmitMemberReady:output_type -> arbiter.Ack
-	36, // 103: arbiter.VerifierGateway.SubmitMemberCheckpoint:output_type -> arbiter.Ack
-	17, // 104: arbiter.PromotionGateway.SubscribePromotions:output_type -> arbiter.PromotionCommand
-	36, // 105: arbiter.PromotionGateway.AckPromotion:output_type -> arbiter.Ack
-	36, // 106: arbiter.PromotionGateway.AckCleanup:output_type -> arbiter.Ack
-	36, // 107: arbiter.PromotionGateway.SubmitTablePurged:output_type -> arbiter.Ack
-	36, // 108: arbiter.VoterGateway.SubmitAnchorFinalityAttestation:output_type -> arbiter.Ack
-	24, // 109: arbiter.SafeState.GetSafeWatermark:output_type -> arbiter.SafeWatermark
-	77, // 110: arbiter.SafeState.GetManifest:output_type -> arbiter.SafeSnapshotManifest
-	77, // 111: arbiter.SafeState.GetManifestByBlock:output_type -> arbiter.SafeSnapshotManifest
-	32, // 112: arbiter.SafeState.GetL3Block:output_type -> arbiter.L3Block
-	66, // 113: arbiter.SafeState.GetPublishedSnapshot:output_type -> arbiter.PublishedSnapshot
-	68, // 114: arbiter.SafeState.GetQueryPolicy:output_type -> arbiter.QueryPolicyStatus
-	43, // 115: arbiter.SafeState.GetClientSeqState:output_type -> arbiter.ClientSeqState
-	46, // 116: arbiter.SafeState.GetPartitionStates:output_type -> arbiter.PartitionStates
-	49, // 117: arbiter.SafeState.GetPromotionOutcomes:output_type -> arbiter.PromotionOutcomes
-	52, // 118: arbiter.SafeState.GetBlockVerification:output_type -> arbiter.BlockVerification
-	57, // 119: arbiter.SafeState.GetHistoryCheckpoints:output_type -> arbiter.HistoryCheckpoints
-	36, // 120: arbiter.Membership.RegisterNode:output_type -> arbiter.Ack
-	36, // 121: arbiter.Membership.MarkActive:output_type -> arbiter.Ack
-	36, // 122: arbiter.Membership.RenewNodeLease:output_type -> arbiter.Ack
-	88, // [88:123] is the sub-list for method output_type
-	53, // [53:88] is the sub-list for method input_type
-	53, // [53:53] is the sub-list for extension type_name
-	53, // [53:53] is the sub-list for extension extendee
-	0,  // [0:53] is the sub-list for field type_name
+	18, // 15: arbiter.PromotionCommand.settle_proof:type_name -> arbiter.SettleTrackProof
+	20, // 16: arbiter.PromotionAck.parts:type_name -> arbiter.SafePartMapping
+	20, // 17: arbiter.PromotionAck.safe_partition_parts:type_name -> arbiter.SafePartMapping
+	23, // 18: arbiter.L3BlockHeader.l2_anchor_ref:type_name -> arbiter.AnchorRef
+	30, // 19: arbiter.L3BlockHeader.table_set_transition:type_name -> arbiter.TableSetTransition
+	31, // 20: arbiter.L3BlockHeader.track:type_name -> arbiter.L3BlockTrack
+	29, // 21: arbiter.TableSetTransition.adds:type_name -> arbiter.TableSetAdd
+	28, // 22: arbiter.L3Block.header:type_name -> arbiter.L3BlockHeader
+	4,  // 23: arbiter.L3Block.statements:type_name -> arbiter.StatementEnvelopeV2
+	2,  // 24: arbiter.NodeRegistration.roles:type_name -> arbiter.NodeRole
+	43, // 25: arbiter.ClientSeqState.ranges:type_name -> arbiter.ClientSeqRange
+	74, // 26: arbiter.PartitionStateEntry.safe_parts:type_name -> arbiter.PartManifestEntry
+	25, // 27: arbiter.PartitionStates.safe_watermark:type_name -> arbiter.SafeWatermark
+	46, // 28: arbiter.PartitionStates.partitions:type_name -> arbiter.PartitionStateEntry
+	15, // 29: arbiter.PromotionOutcome.promote:type_name -> arbiter.PromoteSafePartition
+	31, // 30: arbiter.PromotionOutcome.track:type_name -> arbiter.L3BlockTrack
+	21, // 31: arbiter.PromotionOutcome.ack:type_name -> arbiter.PromotionAck
+	49, // 32: arbiter.PromotionOutcomes.outcomes:type_name -> arbiter.PromotionOutcome
+	6,  // 33: arbiter.StatementCandidates.candidate_parts:type_name -> arbiter.CandidatePart
+	7,  // 34: arbiter.StatementCandidates.partition_new_part_sums:type_name -> arbiter.PartitionLtHashSum
+	75, // 35: arbiter.VerifierEvidence.attestation:type_name -> arbiter.ReplayAttestation
+	13, // 36: arbiter.VerifierEvidence.byte_side_scan:type_name -> arbiter.ByteSideScanMsg
+	28, // 37: arbiter.BlockVerification.header:type_name -> arbiter.L3BlockHeader
+	72, // 38: arbiter.BlockVerification.replay_job:type_name -> arbiter.ReplayJob
+	51, // 39: arbiter.BlockVerification.statements:type_name -> arbiter.StatementCandidates
+	14, // 40: arbiter.BlockVerification.scan_parts:type_name -> arbiter.PartRef
+	52, // 41: arbiter.BlockVerification.evidence:type_name -> arbiter.VerifierEvidence
+	23, // 42: arbiter.BlockVerification.anchor:type_name -> arbiter.AnchorRef
+	54, // 43: arbiter.BlockVerification.group_databases:type_name -> arbiter.BlockGroupRef
+	55, // 44: arbiter.BlockVerification.reselections:type_name -> arbiter.BlockReselection
+	41, // 45: arbiter.BlockVerification.finality_attestations:type_name -> arbiter.AnchorFinalityAttestation
+	57, // 46: arbiter.HistoryCheckpoints.checkpoints:type_name -> arbiter.HistoryCheckpoint
+	76, // 47: arbiter.SnapshotBarrier.reservation:type_name -> arbiter.SnapshotQueryReservation
+	77, // 48: arbiter.SnapshotArtifactReadySubmission.record:type_name -> arbiter.SnapshotArtifactReady
+	78, // 49: arbiter.PublishedSnapshot.manifest:type_name -> arbiter.SafeSnapshotManifest
+	79, // 50: arbiter.PublishedSnapshot.activation:type_name -> arbiter.ActiveQueryPolicy
+	65, // 51: arbiter.PublishedSnapshot.artifact_ready:type_name -> arbiter.SnapshotArtifactReadySubmission
+	79, // 52: arbiter.QueryPolicyStatus.activation:type_name -> arbiter.ActiveQueryPolicy
+	70, // 53: arbiter.SnapshotArtifactSet.parts:type_name -> arbiter.SnapshotArtifactEntry
+	4,  // 54: arbiter.ArbiterIngress.SubmitStatement:input_type -> arbiter.StatementEnvelopeV2
+	39, // 55: arbiter.ArbiterIngress.GetStatementStatus:input_type -> arbiter.GetStatementStatusRequest
+	60, // 56: arbiter.ArbiterIngress.AcquireSnapshotQuery:input_type -> arbiter.AcquireSnapshotQueryRequest
+	61, // 57: arbiter.ArbiterIngress.GetSnapshotQueryReservation:input_type -> arbiter.GetSnapshotQueryReservationRequest
+	62, // 58: arbiter.ArbiterIngress.ReleaseSnapshotQuery:input_type -> arbiter.ReleaseSnapshotQueryRequest
+	80, // 59: arbiter.ArbiterIngress.SubmitSnapshotQuery:input_type -> arbiter.SnapshotQueryEnvelope
+	63, // 60: arbiter.ArbiterIngress.GetSnapshotQueryStatus:input_type -> arbiter.GetSnapshotQueryStatusRequest
+	8,  // 61: arbiter.SourceClaims.RegisterResultClaim:input_type -> arbiter.RCRecord
+	81, // 62: arbiter.SourceClaims.RegisterSnapshotQueryClaim:input_type -> arbiter.SnapshotQueryClaim
+	65, // 63: arbiter.SourceClaims.RecordSnapshotArtifactReady:input_type -> arbiter.SnapshotArtifactReadySubmission
+	9,  // 64: arbiter.VerifierGateway.SubscribeVerifierDispatch:input_type -> arbiter.VerifierHello
+	75, // 65: arbiter.VerifierGateway.SubmitAttestation:input_type -> arbiter.ReplayAttestation
+	82, // 66: arbiter.VerifierGateway.SubmitSnapshotQueryAttestation:input_type -> arbiter.SnapshotQueryAttestation
+	13, // 67: arbiter.VerifierGateway.SubmitByteSideScan:input_type -> arbiter.ByteSideScanMsg
+	83, // 68: arbiter.VerifierGateway.SubmitMemberReady:input_type -> arbiter.MemberReadyCmd
+	84, // 69: arbiter.VerifierGateway.SubmitMemberCheckpoint:input_type -> arbiter.MemberCheckpointCmd
+	19, // 70: arbiter.PromotionGateway.SubscribePromotions:input_type -> arbiter.SNodeHello
+	21, // 71: arbiter.PromotionGateway.AckPromotion:input_type -> arbiter.PromotionAck
+	22, // 72: arbiter.PromotionGateway.AckCleanup:input_type -> arbiter.CleanupAck
+	85, // 73: arbiter.PromotionGateway.SubmitTablePurged:input_type -> arbiter.RecordTablePurgedCmd
+	41, // 74: arbiter.VoterGateway.SubmitAnchorFinalityAttestation:input_type -> arbiter.AnchorFinalityAttestation
+	24, // 75: arbiter.SafeState.GetSafeWatermark:input_type -> arbiter.GetSafeWatermarkRequest
+	26, // 76: arbiter.SafeState.GetManifest:input_type -> arbiter.SnapshotRef
+	27, // 77: arbiter.SafeState.GetManifestByBlock:input_type -> arbiter.BlockRef
+	32, // 78: arbiter.SafeState.GetL3Block:input_type -> arbiter.L3BlockRef
+	66, // 79: arbiter.SafeState.GetPublishedSnapshot:input_type -> arbiter.GetPublishedSnapshotRequest
+	68, // 80: arbiter.SafeState.GetQueryPolicy:input_type -> arbiter.GetQueryPolicyRequest
+	42, // 81: arbiter.SafeState.GetClientSeqState:input_type -> arbiter.GetClientSeqStateRequest
+	45, // 82: arbiter.SafeState.GetPartitionStates:input_type -> arbiter.GetPartitionStatesRequest
+	48, // 83: arbiter.SafeState.GetPromotionOutcomes:input_type -> arbiter.GetPromotionOutcomesRequest
+	32, // 84: arbiter.SafeState.GetBlockVerification:input_type -> arbiter.L3BlockRef
+	56, // 85: arbiter.SafeState.GetHistoryCheckpoints:input_type -> arbiter.GetHistoryCheckpointsRequest
+	34, // 86: arbiter.Membership.RegisterNode:input_type -> arbiter.NodeRegistration
+	35, // 87: arbiter.Membership.MarkActive:input_type -> arbiter.NodeRef
+	36, // 88: arbiter.Membership.RenewNodeLease:input_type -> arbiter.NodeLeaseRenewal
+	5,  // 89: arbiter.ArbiterIngress.SubmitStatement:output_type -> arbiter.SequencedAck
+	40, // 90: arbiter.ArbiterIngress.GetStatementStatus:output_type -> arbiter.StatementStatus
+	76, // 91: arbiter.ArbiterIngress.AcquireSnapshotQuery:output_type -> arbiter.SnapshotQueryReservation
+	86, // 92: arbiter.ArbiterIngress.GetSnapshotQueryReservation:output_type -> arbiter.SnapshotQueryReservationStatus
+	86, // 93: arbiter.ArbiterIngress.ReleaseSnapshotQuery:output_type -> arbiter.SnapshotQueryReservationStatus
+	87, // 94: arbiter.ArbiterIngress.SubmitSnapshotQuery:output_type -> arbiter.SnapshotQuerySubmitResult
+	88, // 95: arbiter.ArbiterIngress.GetSnapshotQueryStatus:output_type -> arbiter.SnapshotQueryStatus
+	37, // 96: arbiter.SourceClaims.RegisterResultClaim:output_type -> arbiter.Ack
+	37, // 97: arbiter.SourceClaims.RegisterSnapshotQueryClaim:output_type -> arbiter.Ack
+	37, // 98: arbiter.SourceClaims.RecordSnapshotArtifactReady:output_type -> arbiter.Ack
+	10, // 99: arbiter.VerifierGateway.SubscribeVerifierDispatch:output_type -> arbiter.VerifierDispatch
+	37, // 100: arbiter.VerifierGateway.SubmitAttestation:output_type -> arbiter.Ack
+	37, // 101: arbiter.VerifierGateway.SubmitSnapshotQueryAttestation:output_type -> arbiter.Ack
+	37, // 102: arbiter.VerifierGateway.SubmitByteSideScan:output_type -> arbiter.Ack
+	37, // 103: arbiter.VerifierGateway.SubmitMemberReady:output_type -> arbiter.Ack
+	37, // 104: arbiter.VerifierGateway.SubmitMemberCheckpoint:output_type -> arbiter.Ack
+	17, // 105: arbiter.PromotionGateway.SubscribePromotions:output_type -> arbiter.PromotionCommand
+	37, // 106: arbiter.PromotionGateway.AckPromotion:output_type -> arbiter.Ack
+	37, // 107: arbiter.PromotionGateway.AckCleanup:output_type -> arbiter.Ack
+	37, // 108: arbiter.PromotionGateway.SubmitTablePurged:output_type -> arbiter.Ack
+	37, // 109: arbiter.VoterGateway.SubmitAnchorFinalityAttestation:output_type -> arbiter.Ack
+	25, // 110: arbiter.SafeState.GetSafeWatermark:output_type -> arbiter.SafeWatermark
+	78, // 111: arbiter.SafeState.GetManifest:output_type -> arbiter.SafeSnapshotManifest
+	78, // 112: arbiter.SafeState.GetManifestByBlock:output_type -> arbiter.SafeSnapshotManifest
+	33, // 113: arbiter.SafeState.GetL3Block:output_type -> arbiter.L3Block
+	67, // 114: arbiter.SafeState.GetPublishedSnapshot:output_type -> arbiter.PublishedSnapshot
+	69, // 115: arbiter.SafeState.GetQueryPolicy:output_type -> arbiter.QueryPolicyStatus
+	44, // 116: arbiter.SafeState.GetClientSeqState:output_type -> arbiter.ClientSeqState
+	47, // 117: arbiter.SafeState.GetPartitionStates:output_type -> arbiter.PartitionStates
+	50, // 118: arbiter.SafeState.GetPromotionOutcomes:output_type -> arbiter.PromotionOutcomes
+	53, // 119: arbiter.SafeState.GetBlockVerification:output_type -> arbiter.BlockVerification
+	58, // 120: arbiter.SafeState.GetHistoryCheckpoints:output_type -> arbiter.HistoryCheckpoints
+	37, // 121: arbiter.Membership.RegisterNode:output_type -> arbiter.Ack
+	37, // 122: arbiter.Membership.MarkActive:output_type -> arbiter.Ack
+	37, // 123: arbiter.Membership.RenewNodeLease:output_type -> arbiter.Ack
+	89, // [89:124] is the sub-list for method output_type
+	54, // [54:89] is the sub-list for method input_type
+	54, // [54:54] is the sub-list for extension type_name
+	54, // [54:54] is the sub-list for extension extendee
+	0,  // [0:54] is the sub-list for field type_name
 }
 
 func init() { file_arbiter_proto_init() }
@@ -6769,7 +6861,7 @@ func file_arbiter_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_arbiter_proto_rawDesc), len(file_arbiter_proto_rawDesc)),
 			NumEnums:      3,
-			NumMessages:   68,
+			NumMessages:   69,
 			NumExtensions: 0,
 			NumServices:   7,
 		},

@@ -19,13 +19,14 @@ import (
 	"google.golang.org/protobuf/types/dynamicpb"
 )
 
-// settleFields is the frozen field ledger of the three messages of the P4
+// settleFields is the frozen field ledger of the messages of the P4
 // track settle (housegate spec 2026-10-14 §14 "Exits from the release
 // refusals", §16 P4; Plan S3-D contract §33.2), in the stage3Fields style:
 // the i-th token is field number i+1, "[]T" is repeated, and T is the scalar
-// kind, the message name or the enum name. All three live in consensus.proto,
+// kind, the message name or the enum name. The proof lives in arbiter.proto, the rest in consensus.proto,
 // beside the ConsensusAdmin service that carries them.
 var settleFields = map[string]string{
+	"SettleTrackProof":   "indexer_id:uint64 expected_generation:uint64 promotion_seqs:[]uint64 authority_jws:string",
 	"SettleTrackRequest": "indexer_id:uint64 expected_generation:uint64 promotion_seqs:[]uint64 authority_jws:string timeout_ms:uint64",
 	"TrackSettleRef":     "indexer_id:uint64",
 	"TrackSettle":        "indexer_id:uint64 quarantined:bool quarantine_generation:uint64 unacked_promotion_seqs:[]uint64 state:TrackSettleState promotion_seqs:[]uint64 raft_term:uint64 expires_unix_ms:uint64 snode_node_id:string snode_settle_capable:bool sends:uint64",
@@ -50,9 +51,13 @@ func TestSettleFieldNumbers(t *testing.T) {
 	for _, name := range names {
 		spec := settleFields[name]
 		t.Run(name, func(t *testing.T) {
-			md := pb.File_consensus_proto.Messages().ByName(protoreflect.Name(name))
+			file := pb.File_consensus_proto
+			if name == "SettleTrackProof" {
+				file = pb.File_arbiter_proto
+			}
+			md := file.Messages().ByName(protoreflect.Name(name))
 			if md == nil {
-				t.Fatalf("%s is not defined in consensus.proto", name)
+				t.Fatalf("%s is not defined in %s", name, file.Path())
 			}
 			mt, err := protoregistry.GlobalTypes.FindMessageByName(md.FullName())
 			if err != nil {
@@ -149,10 +154,10 @@ func TestSettleFieldNumbers(t *testing.T) {
 			oneof   []bool
 		}{
 			{&pb.PromotionCommand{},
-				[]protoreflect.Name{"promote", "cleanup", "settle", "authority_jws"},
-				[]protoreflect.FieldNumber{1, 2, 3, 15},
-				[]protoreflect.Kind{protoreflect.MessageKind, protoreflect.MessageKind, protoreflect.BoolKind, protoreflect.StringKind},
-				[]bool{true, true, false, false}},
+				[]protoreflect.Name{"promote", "cleanup", "settle", "settle_proof", "authority_jws"},
+				[]protoreflect.FieldNumber{1, 2, 3, 4, 15},
+				[]protoreflect.Kind{protoreflect.MessageKind, protoreflect.MessageKind, protoreflect.BoolKind, protoreflect.MessageKind, protoreflect.StringKind},
+				[]bool{true, true, false, false, false}},
 			{&pb.SNodeHello{},
 				[]protoreflect.Name{"node_id", "settle"},
 				[]protoreflect.FieldNumber{1, 2},
@@ -370,7 +375,7 @@ func TestSettleConsensusAdminMethods(t *testing.T) {
 func TestSettleMessagesAreNotRaftReachable(t *testing.T) {
 	raft := (&pb.RaftCommand{}).ProtoReflect().Descriptor()
 	reachable := reachableTypes(raft)
-	for _, name := range []protoreflect.FullName{"arbiter.SettleTrackRequest", "arbiter.TrackSettleRef", "arbiter.TrackSettle", "arbiter.TrackSettleState", "arbiter.PromotionCommand", "arbiter.SNodeHello"} {
+	for _, name := range []protoreflect.FullName{"arbiter.SettleTrackProof", "arbiter.SettleTrackRequest", "arbiter.TrackSettleRef", "arbiter.TrackSettle", "arbiter.TrackSettleState", "arbiter.PromotionCommand", "arbiter.SNodeHello"} {
 		if reachable[name] {
 			t.Errorf("RaftCommand reaches %s", name)
 		}

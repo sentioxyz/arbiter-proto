@@ -550,6 +550,14 @@ func assertSnapshotBaselineDescriptors(t *testing.T, baseline *descriptorpb.File
 				}
 				got.Field = got.Field[:len(m.Field)]
 			}
+			if m.GetName() == "PromotionCommand" {
+				want := signedClaimsField("settle_proof", "settleProof", 4, descriptorpb.FieldDescriptorProto_TYPE_MESSAGE)
+				want.TypeName = proto.String(".arbiter.SettleTrackProof")
+				if len(got.Field) != len(m.Field)+2 || !proto.Equal(got.Field[3], want) {
+					t.Fatalf("expected SettleTrackProof settle_proof = 4: %v", got)
+				}
+				got.Field = append(got.Field[:3], got.Field[4:]...)
+			}
 			if want, ok := settleStreamFields[m.GetName()]; ok {
 				kept := make([]*descriptorpb.FieldDescriptorProto, 0, len(got.Field))
 				for _, f := range got.Field {
@@ -696,7 +704,8 @@ func TestSnapshotQueryLedgerCoversEveryNewMessage(t *testing.T) {
 				_, custody := custodyFrontierMessageFields[name]
 				_, history := historyRetentionMessageFields[name]
 				_, delay := authorityChangeDelayMessageFields[name]
-				if _, consensus := stage3ConsensusFields[name]; !covered && !stage3 && !consensus && !anchor && !lease && !custody && !history && !delay {
+				_, settle := settleFields[name]
+				if _, consensus := stage3ConsensusFields[name]; !covered && !stage3 && !consensus && !anchor && !lease && !custody && !history && !delay && !settle {
 					t.Errorf("new message %s lacks every-field wire coverage", name)
 				}
 			}

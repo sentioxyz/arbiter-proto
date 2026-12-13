@@ -189,7 +189,12 @@ message ConsensusParamsUpdate {
   // means admission rules v1 (the only rules before the field existed); 2
   // selects admission rules v2, which admits a wider column-type set (Date32,
   // UUID, the 128- and 256-bit integers, LowCardinality(String) and
-  // Nullable over a plain scalar). Raise-only; once set every update must
+  // Nullable over a plain scalar). Version 3 widens partition keys. Version 4
+  // retains v3 types and partition grammar, rejects NUL in schema fields
+  // and requires database_id and table_id each to match ^[A-Za-z0-9_-]{1,64}$.
+  // At v4 Apply also requires SubmitStatement and RegisterResultClaim
+  // client_nonce to be 1..128 visible ASCII bytes (0x21..0x7e) excluding ':'.
+  // Raise-only; once set every update must
   // carry it, and it needs the table registry (earlier or in the same update).
   // An AddTable is judged by the version in force when it commits, so tables
   // admitted before the raise keep their verdicts on replay. It changes Apply,
