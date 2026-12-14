@@ -35,6 +35,8 @@ message StatementID {
   // Lowercase 0x-prefixed Ethereum address of the signing account.
   string client_account = 1;
   uint64 client_seq = 2;
+  // 1..128 visible ASCII bytes (0x21..0x7e), excluding ':' so that the
+  // signed flat form uniquely identifies the structured lane and sequence.
   string client_nonce = 3;
   // Client lane (housegate spec 2026-10-09 D9): exactly 16 lowercase hex
   // characters, or empty for the legacy default lane. Admitted only once the
@@ -329,7 +331,20 @@ message PromotionCommand {
   // acknowledged, and only towards an SNode whose SNodeHello carried settle.
   // Such an SNode answers it from its journal and never applies it.
   bool settle = 3;
+  // Required exactly when settle is true. The operational authority_jws
+  // then uses purpose "arbiter-settle-promotion-v1" instead of the ordinary
+  // promotion purpose, so stripping the proof cannot turn it into an apply.
+  SettleTrackProof settle_proof = 4;
   string authority_jws = 15;
+}
+
+// Signed fields of SettleTrackRequest and its governance JWS. Carry the
+// entire ordered sequence list even after some promotions are acknowledged.
+message SettleTrackProof {
+  uint64 indexer_id = 1;
+  uint64 expected_generation = 2;
+  repeated uint64 promotion_seqs = 3;
+  string authority_jws = 4;
 }
 
 message SNodeHello {

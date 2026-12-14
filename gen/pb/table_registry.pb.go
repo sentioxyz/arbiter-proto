@@ -1742,12 +1742,12 @@ func (x *TableRegistryCursor) GetBlockComplete() bool {
 }
 
 // TableIncarnation mirrors arbiter fsm.TableIncarnation (json tags == field
-// names). refused_code is one of the stable admission-rules-v1 codes
+// names). refused_code is one of the stable admission codes
 // ("dotted_id", "previous_incarnation_not_purged", "schema_decode",
 // "table_id_mismatch", "no_columns", "column_name", "reserved_column",
 // "column_type", "non_canonical_type", "partition_freeze",
-// "schema_hash_mismatch", "physical_name_collision"); refused_reason is its
-// human-readable detail.
+// "schema_hash_mismatch", "physical_name_collision", and from v4,
+// "invalid_identifier"); refused_reason is its human-readable detail.
 type TableIncarnation struct {
 	state          protoimpl.MessageState `protogen:"open.v1"`
 	Seq            uint64                 `protobuf:"varint,1,opt,name=seq,proto3" json:"seq,omitempty"`
