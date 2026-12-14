@@ -37,3 +37,7 @@ The version is derived from the last `vX.Y.Z` tag:
 | `Z` | +1 on every further cut within the same UTC day |
 
 The last hand-cut tag is `v0.2.0`, so the first workflow run yields `v0.3.0`. The `version` input overrides the whole calculation; `dry_run` runs the checks and prints the version without tagging.
+
+## License
+
+Apache License 2.0. See [LICENSE](LICENSE).
