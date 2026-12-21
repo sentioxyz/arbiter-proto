@@ -464,7 +464,9 @@ const (
 // PayloadLifecycle is control-plane: called by the Arbiter leader
 // orchestrator (SEQUENCED / REPLAY / AUDIT pins) and by operator admin
 // tooling (ARCHIVE legal holds), under the same channel-trust / authority
-// rules. Pin timing is an orchestrator decision outside Apply, like every
+// rules, except that releasing an ARCHIVE pin is always verified under the
+// governance threshold (ReleasePinsRequest.authority_jws). Pin timing is an
+// orchestrator decision outside Apply, like every
 // other side effect (§4.1); the custody-chain rule (file header) constrains
 // the ORDER
 // of those side effects (successor pin durable before predecessor hold
@@ -524,7 +526,9 @@ func (c *payloadLifecycleClient) ReleasePins(ctx context.Context, in *ReleasePin
 // PayloadLifecycle is control-plane: called by the Arbiter leader
 // orchestrator (SEQUENCED / REPLAY / AUDIT pins) and by operator admin
 // tooling (ARCHIVE legal holds), under the same channel-trust / authority
-// rules. Pin timing is an orchestrator decision outside Apply, like every
+// rules, except that releasing an ARCHIVE pin is always verified under the
+// governance threshold (ReleasePinsRequest.authority_jws). Pin timing is an
+// orchestrator decision outside Apply, like every
 // other side effect (§4.1); the custody-chain rule (file header) constrains
 // the ORDER
 // of those side effects (successor pin durable before predecessor hold

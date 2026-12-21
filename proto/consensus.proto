@@ -307,7 +307,10 @@ message ConsensusParamsUpdate {
   // commands, which the leader signs automatically with its one online key
   // (promotion including the settle re-send, cleanup including rejected-part
   // cleanups, member lagging, verifier reselection, and payload-store
-  // ReleasePins). Lowercase 0x-prefixed Ethereum addresses, sorted and unique.
+  // ReleasePins of every pin purpose except PIN_PURPOSE_ARCHIVE, whose
+  // release is a governance command under authority_threshold; see
+  // ReleasePinsRequest.authority_jws in da.proto). Lowercase 0x-prefixed
+  // Ethereum addresses, sorted and unique.
   // Empty means never set: operational commands then verify against
   // authority_addresses, as before the field existed. Once committed, every
   // update must carry a non-empty set (there is no way back to one set),
