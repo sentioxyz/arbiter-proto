@@ -449,6 +449,10 @@ const (
 	// "history:<network_id>:<through_block_seq>" BEFORE it proposes the prune.
 	// The Arbiter never releases these pins: the archive is the only full copy
 	// of pruned consensus history.
+	//
+	// RELEASE AUTHORITY. Releasing an ARCHIVE pin is a governance act, never
+	// an operational one; the rule is at ReleasePinsRequest.authority_jws. A
+	// store MAY refuse every ARCHIVE release.
 	PinPurpose_PIN_PURPOSE_ARCHIVE PinPurpose = 3
 	// Sequenced-statement bridge hold: covers one statement's payload from
 	// BEFORE the SubmitStatement ack until the sealed block's REPLAY pin is
@@ -585,7 +589,9 @@ const (
 	// wrong purpose/domain, recovered address not on the allowlist, iat
 	// outside the store's skew window, a missing release_seq, or a stale
 	// release_seq at or below the key's persisted watermark — the
-	// anti-replay check).
+	// anti-replay check). Also every PIN_PURPOSE_ARCHIVE release the store
+	// does not verify under the governance threshold
+	// (ReleasePinsRequest.authority_jws).
 	ReleaseCode_RELEASE_CODE_UNAUTHORIZED ReleaseCode = 2
 )
 
@@ -2008,8 +2014,27 @@ type ReleasePinsRequest struct {
 	// later leader always signs above every earlier one. Any other signer
 	// only needs seqs strictly increasing per key.
 	//
-	// v1 MAY run channel-trust with this empty — enforcement is store
-	// configuration, so P5+ hardening is config, not protocol.
+	// ARCHIVE RELEASES NEED THE GOVERNANCE THRESHOLD. The operations
+	// authority set (ConsensusParamsUpdate.operations_authority_addresses)
+	// authorizes releases of SEQUENCED, REPLAY and AUDIT pins only. For
+	// key.purpose = PIN_PURPOSE_ARCHIVE the store MUST verify authority_jws
+	// against the governance set (authority_addresses, never
+	// operations_authority_addresses) under the effective authority_threshold,
+	// in the token form defined at ConsensusParamsUpdate.authority_threshold;
+	// every component passes the single-token checks above and all carry the
+	// same purpose, cmd_hash and release_seq. The store MUST answer
+	// RELEASE_CODE_UNAUTHORIZED for an ARCHIVE release when (a) it does not
+	// enforce authority_jws verification (channel-trust, or a
+	// verify-but-do-not-enforce mode), or (b) operations_authority_addresses
+	// is empty, because operational commands then verify against
+	// authority_addresses and the leader's online key is a governance key. A
+	// store MAY refuse every ARCHIVE release. The idempotent OK for an unknown
+	// or already-released key does not apply to an ARCHIVE key that fails
+	// this check.
+	//
+	// For the other purposes v1 MAY run channel-trust with this empty —
+	// enforcement is store configuration, so P5+ hardening is config, not
+	// protocol.
 	AuthorityJws  string `protobuf:"bytes,15,opt,name=authority_jws,json=authorityJws,proto3" json:"authority_jws,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache

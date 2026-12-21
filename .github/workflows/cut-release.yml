@@ -24,14 +24,19 @@ concurrency:
   group: cut-release
   cancel-in-progress: false
 
-permissions:
-  contents: write
+# No token permissions by default; the one job that tags asks for its own.
+permissions: {}
 
 jobs:
   cut:
     # Compare the complete ref before scheduling a job with write access.
     if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
     runs-on: ubuntu-latest
+    # The environment's protection rules (required reviewers, deployment
+    # branches) gate the job before it receives the write token.
+    environment: release
+    permissions:
+      contents: write
     steps:
       # Actions expression string comparisons ignore case. Git refs do not.
       - name: Require the exact default branch
